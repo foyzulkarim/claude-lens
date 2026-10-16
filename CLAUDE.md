@@ -6,12 +6,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repo state: V2 shipped; Phase 6 is next
 
-Phases 0–5 are complete and `@foyzulkarim/claude-lens` is published on npm (v1.1.1 as of 2026-07-26). All 21 Phase 4 tasks and all 4 Phase 5 tasks are `[x]` in `specs/claude-lens-plan.md`, and there are **no open GitHub issues** — verify with `gh issue list` rather than assuming, since this line goes stale.
+Phases 0–5 are complete and `@foyzulkarim/claude-lens` is published on npm (v1.3.0 as of 2026-08-05). All 21 Phase 4 tasks and all 4 Phase 5 tasks are `[x]` in `specs/claude-lens-plan.md`.
 
-Active roadmap is **Phase 6** (`#P6-1`…`#P6-8` — comprehension, differentiation, distribution) and **Phase 7** (`#P7-1`/`#P7-2` — MCP surface). Two things to know before filing anything there:
+Active roadmap is **Phase 6** (`#P6-2`…`#P6-8` — comprehension, differentiation, distribution; `#P6-1` closed via #129), **Phase 7** (`#P7-1`/`#P7-2` — MCP surface) and **Phase 8** (`#P8-1`…`#P8-10` — growth). Every remaining task is filed as GitHub issue **#131–#149** with its `phase-N` label and milestone (filed 2026-10-17) — **start from the issue, not a local draft**; `gh issue list --milestone "<Phase N — …>"` is the backlog view. #130 (session-audit integration) is open and unphased.
 
-- The `phase-6` and `phase-7` **labels and milestones don't exist yet** and must be created before the first issue is filed (the #P0-6 precedent).
-- `#P6-1` (release cut including #109's premium parsers) and `#P6-7` (branded chart export) both have unresolved scope questions recorded in the plan — read their `*Dependencies:*` lines before treating them as ready.
+- `#P6-7` (branded chart export, #136) has an unresolved scope question recorded in the plan and the issue — read its `*Dependencies:*` line before treating it as ready.
 
 The old Express dashboard is preserved under `legacy/`; don't extend it beyond keep-it-running fixes.
 
