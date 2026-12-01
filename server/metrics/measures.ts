@@ -74,8 +74,10 @@ export function lookupRate(pricing: PricingTable, model: string): ModelRate | un
 
 /**
  * Shipped defaults merged with the user's stored overrides (#150 A1).
- * Override keys are normalized. An all-zero override row is legacy
- * placeholder data from the pre-#150 editor and counts as "no override".
+ * Override keys are normalized. An all-zero override row for a model with
+ * a shipped default is legacy placeholder data from the pre-#150 editor and
+ * counts as "no override". An all-zero row for any other model is a $0
+ * price the user set, and it applies.
  */
 export function effectivePricing(
   defaults: PricingTable,
@@ -83,8 +85,9 @@ export function effectivePricing(
 ): PricingTable {
   const table: PricingTable = { ...defaults };
   for (const [model, override] of Object.entries(overrides)) {
-    if (isAllZeroRate(override)) continue;
-    table[normalizeModelId(model)] = override;
+    const key = normalizeModelId(model);
+    if (isAllZeroRate(override) && Object.hasOwn(defaults, key)) continue;
+    table[key] = override;
   }
   return table;
 }

@@ -94,7 +94,7 @@ export const DEFAULT_MODEL_KEYS = [
   "claude-haiku-4-5",
 ] as const;
 
-/** True when all four rates are 0 — legacy placeholder data from the pre-#150 editor. */
+/** True when all four rates are 0. On a shipped-default model this is legacy placeholder data from the pre-#150 editor. */
 export function isAllZeroRate(rate: ModelRate): boolean {
   return rate.input === 0 && rate.output === 0 && rate.cacheRead === 0 && rate.cacheCreate === 0;
 }

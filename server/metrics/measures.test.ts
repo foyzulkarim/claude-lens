@@ -296,6 +296,11 @@ describe("effectivePricing (#150 A1)", () => {
     expect(table["claude-opus-4-8"]).toEqual(DEFAULT_PRICING_TABLE["claude-opus-4-8"]);
   });
 
+  it("keeps an all-zero row for a model with no default (a $0 price the user set)", () => {
+    const table = effectivePricing(DEFAULT_PRICING_TABLE, { "my-local-model": zero });
+    expect(table["my-local-model"]).toEqual(zero);
+  });
+
   it("normalizes override keys and adds rows for new models", () => {
     const table = effectivePricing(DEFAULT_PRICING_TABLE, { "claude-new-1-20270101": custom });
     expect(table["claude-new-1"]).toEqual(custom);

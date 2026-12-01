@@ -55,7 +55,7 @@ export interface RuntimeMetadata {
  * `overrides.pricing` holds the user's stored overrides only (#150): it is
  * merged over `DEFAULT_PRICING_TABLE` by `effectivePricing`, so a model the
  * user never edited keeps the shipped default, also after an upgrade that
- * changes it. All-zero override rows are ignored.
+ * changes it. All-zero override rows for a shipped-default model are ignored.
  *
  * Partial overrides are deep-merged — passing only `{ pricing }` keeps the
  * default resolver; the `pricer` is always rebuilt from the final
