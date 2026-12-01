@@ -64,6 +64,14 @@ export const qk = {
   health: () => ["health"] as const,
 
   /**
+   * `GET /api/pricing` key (#150). Bare literal-array key — the Settings
+   * pricing editor and the app-wide unpriced banner share one cache entry.
+   * Invalidated on `session-added` / `session-updated` (a new model can
+   * appear) and after a pricing save.
+   */
+  pricing: () => ["pricing"] as const,
+
+  /**
    * Cache Lab key. Lives under the existing `metrics` prefix on purpose
    * (ARCH §A9 / decision A9): the existing WebSocket invalidation bus
    * already targets `qk.prefixes.metrics`, so Cache Lab refreshes on
@@ -177,6 +185,8 @@ export const qk = {
      *  append (which changes dedup/malformed counters). `scan-updated`'s
      *  `all` action already covers it via the same handler. */
     health: ["health"] as const,
+    /** Matches the `GET /api/pricing` query (#150). */
+    pricing: ["pricing"] as const,
     /**
      * Matches both `qk.scorecard(sessionId)` and `qk.biggestLever(params)` —
      * they share the leading `"scorecard"` literal segment (ARCH-124, T7).

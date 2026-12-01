@@ -8,6 +8,7 @@ import { Badge } from "../components/Badge.js";
 import { FilterBar } from "../filters/FilterBar.js";
 import { navRoutes } from "../routes.js";
 import { GlobalActionsBar } from "./GlobalActionsBar.js";
+import { UnpricedBanner } from "./UnpricedBanner.js";
 
 const VERSION_CHECK_STALE_MS = 30 * 60 * 1000;
 
@@ -67,6 +68,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </ul>
       </nav>
       <div className="flex flex-1 flex-col">
+        <UnpricedBanner />
         <FilterBar />
         <GlobalActionsBar />
         <main className="flex-1">{children}</main>
