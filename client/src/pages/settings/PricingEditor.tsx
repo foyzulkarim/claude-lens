@@ -4,6 +4,7 @@ import {
   type ModelRate,
   type PricingResponse,
   type PricingTable,
+  normalizeModelId,
   sameRate,
 } from "../../../../shared/pricing-contract.js";
 import { getConfig, putConfig } from "../../api/config.js";
@@ -198,7 +199,9 @@ export function PricingEditor() {
   }
 
   function addModel(): void {
-    const name = newModel.trim();
+    // Normalize like the server does (`effectivePricing`), so `x[1m]` or a
+    // dated id cannot add a second row that overwrites the base model's row.
+    const name = normalizeModelId(newModel.trim());
     if (!name || rows.some((row) => row.model === name)) return;
     sync.markDirty();
     setRows((prev) => [...prev, { model: name, draft: { ...EMPTY_DRAFT }, source: "new" }]);

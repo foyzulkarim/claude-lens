@@ -193,6 +193,22 @@ describe("PricingEditor (#150)", () => {
     expect(putConfigMock.mock.calls[0]?.[0].pricing).not.toHaveProperty("claude-opus-5-5");
   });
 
+  it("Add model normalizes the id, so a deployment id cannot add a second row for a priced model", async () => {
+    renderEditor();
+    await screen.findByText("claude-opus-9-9");
+    const nameInput = screen.getByPlaceholderText("model name");
+    const add = screen.getByRole("button", { name: "Add model" });
+
+    fireEvent.change(nameInput, { target: { value: "claude-opus-5-5[1m]" } });
+    fireEvent.click(add);
+    expect(screen.queryByText("claude-opus-5-5[1m]")).toBeNull();
+    expect(screen.getAllByText("claude-opus-5-5")).toHaveLength(1);
+
+    fireEvent.change(nameInput, { target: { value: "claude-new-1-20270101" } });
+    fireEvent.click(add);
+    expect(screen.getByText("claude-new-1")).toBeInTheDocument();
+  });
+
   it("shows the load error and disables Save when /api/pricing fails", async () => {
     fetchPricingMock.mockRejectedValue(new Error("pricing unavailable"));
     renderEditor();
