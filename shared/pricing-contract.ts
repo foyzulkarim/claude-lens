@@ -70,10 +70,9 @@ const RATE_FIELDS = ["input", "output", "cacheRead", "cacheCreate"] as const;
 
 /**
  * Known model keys the server ships with default pricing entries
- * (`server/metrics/measures.ts`'s `DEFAULT_PRICING_TABLE`). Exported from the
- * shared contract so the client pricing editor (#P4-15) and the server's
- * default pricing table can never drift — adding a model server-side makes
- * the editor's "ships with defaults" list pick it up automatically.
+ * (`server/metrics/measures.ts`'s `DEFAULT_PRICING_TABLE`). The Settings
+ * pricing editor gets these rows from `GET /api/pricing` (#150), not from
+ * this list.
  */
 export const DEFAULT_MODEL_KEYS = [
   "claude-fable-5-2",
