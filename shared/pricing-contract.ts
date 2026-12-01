@@ -99,6 +99,11 @@ export function isAllZeroRate(rate: ModelRate): boolean {
   return rate.input === 0 && rate.output === 0 && rate.cacheRead === 0 && rate.cacheCreate === 0;
 }
 
+/** True when all four rates are equal. */
+export function sameRate(a: ModelRate, b: ModelRate): boolean {
+  return RATE_FIELDS.every((field) => a[field] === b[field]);
+}
+
 function isValidModelRate(value: unknown): value is ModelRate {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const record = value as Record<string, unknown>;

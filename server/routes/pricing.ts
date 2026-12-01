@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import type { PricingResponse, PricingRow } from "../../shared/pricing-contract.js";
+import { type PricingResponse, type PricingRow, sameRate } from "../../shared/pricing-contract.js";
 import { DEFAULT_PRICING_TABLE, lookupRate, type PricingTable } from "../metrics/measures.js";
 import type { Store } from "../store/store.js";
 
@@ -18,16 +18,6 @@ export interface RegisterPricingRouteOptions {
   pricing?: PricingTable;
 }
 
-function sameRate(a: PricingRow["rate"], b: PricingRow["rate"] | undefined): boolean {
-  return (
-    b !== undefined &&
-    a.input === b.input &&
-    a.output === b.output &&
-    a.cacheRead === b.cacheRead &&
-    a.cacheCreate === b.cacheCreate
-  );
-}
-
 /**
  * Builds the wire response. A row is an `override` when the shipped
  * defaults have no row for its model or a different rate; otherwise it is
@@ -44,7 +34,7 @@ export function buildPricingResponse(
       const defaultRate = Object.hasOwn(DEFAULT_PRICING_TABLE, model)
         ? DEFAULT_PRICING_TABLE[model]
         : undefined;
-      const source = sameRate(rate, defaultRate) ? "default" : "override";
+      const source = defaultRate && sameRate(rate, defaultRate) ? "default" : "override";
       return defaultRate ? { model, rate, source, defaultRate } : { model, rate, source };
     });
   const unpricedModels = modelsSeen.filter((model) => !lookupRate(pricing, model));

@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import type {
-  ModelRate,
-  PricingResponse,
-  PricingTable,
+import {
+  type ModelRate,
+  type PricingResponse,
+  type PricingTable,
+  sameRate,
 } from "../../../../shared/pricing-contract.js";
 import { getConfig, putConfig } from "../../api/config.js";
 import { fetchPricing } from "../../api/pricing.js";
@@ -62,10 +63,6 @@ export function parseDraft(draft: RateDraft): ModelRate | null {
     rate[key] = n;
   }
   return rate;
-}
-
-function sameRate(a: ModelRate, b: ModelRate): boolean {
-  return RATE_FIELDS.every(({ key }) => a[key] === b[key]);
 }
 
 /**
