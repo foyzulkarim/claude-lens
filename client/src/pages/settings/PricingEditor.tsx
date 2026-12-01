@@ -228,7 +228,12 @@ export function PricingEditor() {
   }
 
   const isPending = pricingQuery.isPending || configQuery.isPending;
-  const loadError = pricingQuery.error ?? configQuery.error;
+  // Block only when a query has no data. A failed background refetch (for
+  // example, after a WS invalidation) keeps the last data, so the table and
+  // any unsaved edits stay usable.
+  const loadError =
+    (pricingQuery.data === undefined ? pricingQuery.error : null) ??
+    (configQuery.data === undefined ? configQuery.error : null);
   const incomplete = incompleteRows(rows);
   const errorMessage = saveMutation.isError ? (saveMutation.error?.message ?? null) : null;
 

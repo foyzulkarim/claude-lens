@@ -229,6 +229,18 @@ describe("PricingEditor (#150)", () => {
     expect(screen.getByText("claude-new-1")).toBeInTheDocument();
   });
 
+  it("keeps the table and Save when a background refetch of /api/pricing fails", async () => {
+    renderEditor();
+    await screen.findByText("claude-opus-9-9");
+    fetchPricingMock.mockRejectedValue(new Error("pricing unavailable"));
+    // A save invalidates the pricing query, which starts the failing refetch.
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(fetchPricingMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeEnabled());
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("claude-opus-5-5")).toBeInTheDocument();
+  });
+
   it("shows the load error and disables Save when /api/pricing fails", async () => {
     fetchPricingMock.mockRejectedValue(new Error("pricing unavailable"));
     renderEditor();
