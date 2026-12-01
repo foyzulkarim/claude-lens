@@ -121,6 +121,9 @@ describe("GET /api/pricing (#150)", () => {
       source: "override",
     });
     expect(byModel.get("claude-sonnet-5-5")?.source).toBe("override");
+    expect(byModel.get("claude-sonnet-5-5")?.defaultRate).toEqual(
+      DEFAULT_PRICING_TABLE["claude-sonnet-5-5"],
+    );
     expect(byModel.get("claude-opus-5-5")?.source).toBe("default");
   });
 });

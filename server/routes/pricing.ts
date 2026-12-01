@@ -41,8 +41,9 @@ export function buildPricingResponse(
     .sort()
     .map((model) => {
       const rate = pricing[model] as PricingRow["rate"];
-      const source = sameRate(rate, DEFAULT_PRICING_TABLE[model]) ? "default" : "override";
-      return { model, rate, source };
+      const defaultRate = DEFAULT_PRICING_TABLE[model];
+      const source = sameRate(rate, defaultRate) ? "default" : "override";
+      return defaultRate ? { model, rate, source, defaultRate } : { model, rate, source };
     });
   const unpricedModels = modelsSeen.filter((model) => !lookupRate(pricing, model));
   return { rows, unpricedModels };

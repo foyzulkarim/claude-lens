@@ -35,6 +35,8 @@ export interface PricingRow {
   /** The rate `priceUsage` applies to this model. */
   rate: ModelRate;
   source: PricingRowSource;
+  /** The shipped default rate, when the defaults have a row for this model. Drives "reset". */
+  defaultRate?: ModelRate;
 }
 
 /** `GET /api/pricing` response (#150). */
