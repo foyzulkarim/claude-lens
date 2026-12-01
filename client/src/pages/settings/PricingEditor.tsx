@@ -103,6 +103,25 @@ export function buildOverrides(rows: readonly EditorRow[]): PricingTable {
   return overrides;
 }
 
+/**
+ * Rows that block Save: the rate does not parse, and the row either had a
+ * rate when loaded or the user typed in it. Saving such a row would drop
+ * it from the overrides without warning (an override would disappear, or
+ * a partly filled price would be lost). A fully empty unpriced or new row
+ * is not incomplete; it is simply not saved.
+ */
+export function incompleteRows(rows: readonly EditorRow[]): string[] {
+  return rows
+    .filter(
+      (row) =>
+        parseDraft(row.draft) === null &&
+        (row.source === "default" ||
+          row.source === "override" ||
+          Object.values(row.draft).some((text) => text.trim() !== "")),
+    )
+    .map((row) => row.model);
+}
+
 /** The badge a row shows, from its current draft (not only its loaded source). */
 function rowBadge(row: EditorRow): { variant: BadgeVariant; label: string } {
   const rate = parseDraft(row.draft);
@@ -210,6 +229,7 @@ export function PricingEditor() {
 
   const isPending = pricingQuery.isPending || configQuery.isPending;
   const loadError = pricingQuery.error ?? configQuery.error;
+  const incomplete = incompleteRows(rows);
   const errorMessage = saveMutation.isError ? (saveMutation.error?.message ?? null) : null;
 
   return (
@@ -224,7 +244,9 @@ export function PricingEditor() {
         <button
           type="button"
           onClick={() => saveMutation.mutate()}
-          disabled={saveMutation.isPending || isPending || loadError !== null}
+          disabled={
+            saveMutation.isPending || isPending || loadError !== null || incomplete.length > 0
+          }
           className={TOGGLE_CLASS}
         >
           Save
@@ -239,6 +261,15 @@ export function PricingEditor() {
       {loadError && (
         <p role="alert" className="mt-3 text-sm text-[#B23A3A] dark:text-[#E05252]">
           {loadError.message}
+        </p>
+      )}
+      {incomplete.length > 0 && (
+        <p
+          role="status"
+          data-testid="pricing-incomplete"
+          className="mt-2 text-xs text-[#B23A3A] dark:text-[#E05252]"
+        >
+          Enter a number of 0 or more in all four rates for {incomplete.join(", ")}.
         </p>
       )}
       {errorMessage && (
@@ -331,7 +362,7 @@ export function PricingEditor() {
       </div>
       <p className="mt-2 text-[11px] text-slate-400 dark:text-[#6B7684]">
         ships with list-price defaults · a model with no price adds $0 to computed cost until you
-        fill in its row · rows with an empty rate are not saved
+        fill in its row · an empty new row is not saved
       </p>
     </section>
   );

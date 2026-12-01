@@ -193,6 +193,26 @@ describe("PricingEditor (#150)", () => {
     expect(putConfigMock.mock.calls[0]?.[0].pricing).not.toHaveProperty("claude-opus-5-5");
   });
 
+  it("blocks Save and names the row when a saved override has a cleared field", async () => {
+    renderEditor();
+    await screen.findByText("claude-opus-9-9");
+    fireEvent.change(rateInput("claude-sonnet-5-5", "Output"), {
+      target: { value: "" },
+    });
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(screen.getByTestId("pricing-incomplete")).toHaveTextContent("claude-sonnet-5-5");
+  });
+
+  it("blocks Save when an unpriced row is only partly filled", async () => {
+    renderEditor();
+    await screen.findByText("claude-opus-9-9");
+    fireEvent.change(rateInput("claude-opus-9-9", "Input"), {
+      target: { value: "1" },
+    });
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(screen.getByTestId("pricing-incomplete")).toHaveTextContent("claude-opus-9-9");
+  });
+
   it("Add model normalizes the id, so a deployment id cannot add a second row for a priced model", async () => {
     renderEditor();
     await screen.findByText("claude-opus-9-9");
