@@ -272,6 +272,10 @@ export function computeMeasure(
       // subtracted `actual` from both terms and double-counted by the entire
       // cache-savings segment on any cache-using session.)
       //
+      // Not clamped (#150): a model priced above the Opus counterfactual
+      // (Fable, Mythos) gives a negative value. That is the true answer, and
+      // clamping would break the cache + routing identity above.
+      //
       // Opus is assumed to be in the pricing table (default entry always
       // present). An unpriced call's "current-model uncached" counterfactual
       // is meaningless — poison the bucket to null rather than fabricate.

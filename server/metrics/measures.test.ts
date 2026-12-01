@@ -559,6 +559,31 @@ describe("computeMeasure — cacheSavingsComputed", () => {
 });
 
 describe("computeMeasure — routingSavingsComputed", () => {
+  it("is negative for a model that costs more than the Opus counterfactual (#150)", () => {
+    // 1M uncached input tokens. Opus 5.5 = $4/MTok; Fable 5 = $10/MTok.
+    // routing = opusUncached - currentUncached = 4 - 10 = -6. Negative is
+    // the true answer: the model mix cost more than all-Opus would.
+    const scope: MeasureScope = {
+      calls: [
+        call({
+          model: "claude-fable-5",
+          usage: {
+            inputTokens: 1_000_000,
+            outputTokens: 0,
+            cacheReadTokens: 0,
+            cacheCreateTokens: 0,
+          },
+        }),
+      ],
+      turns: [],
+      sessions: [],
+    };
+    expect(computeMeasure("routingSavingsComputed", scope, DEFAULT_PRICING_TABLE)).toBeCloseTo(
+      -6,
+      10,
+    );
+  });
+
   it("computes (all-Opus uncached) - (current-model uncached) correctly", () => {
     // Post-fix formula (review #1): routing = opusUncached - currentUncached
     // (the "model mix" savings). Pre-fix this was `opusUncached - actual`
