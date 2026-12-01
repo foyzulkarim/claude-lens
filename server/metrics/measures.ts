@@ -77,7 +77,8 @@ export function lookupRate(pricing: PricingTable, model: string): ModelRate | un
  * Override keys are normalized. An all-zero override row for a model with
  * a shipped default is legacy placeholder data from the pre-#150 editor and
  * counts as "no override". An all-zero row for any other model is a $0
- * price the user set, and it applies.
+ * price the user set, and it applies. A `__proto__` key is not a model and
+ * is skipped, so it cannot change the table's prototype.
  */
 export function effectivePricing(
   defaults: PricingTable,
@@ -86,6 +87,7 @@ export function effectivePricing(
   const table: PricingTable = { ...defaults };
   for (const [model, override] of Object.entries(overrides)) {
     const key = normalizeModelId(model);
+    if (key === "__proto__") continue;
     if (isAllZeroRate(override) && Object.hasOwn(defaults, key)) continue;
     table[key] = override;
   }

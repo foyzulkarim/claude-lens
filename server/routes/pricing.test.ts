@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { PricingResponse } from "../../shared/pricing-contract.js";
 import type { ApiCall } from "../../shared/types.js";
 import { buildApp } from "../app.js";
+import { effectivePricing } from "../metrics/measures.js";
 import { DEFAULT_PRICING_TABLE } from "../metrics/measures.js";
+import { buildPricingResponse } from "./pricing.js";
 import { buildRuntimeMetadata } from "../runtime.js";
 import { Store } from "../store/store.js";
 
@@ -125,5 +127,22 @@ describe("GET /api/pricing (#150)", () => {
       DEFAULT_PRICING_TABLE["claude-sonnet-5-5"],
     );
     expect(byModel.get("claude-opus-5-5")?.source).toBe("default");
+  });
+});
+
+describe("buildPricingResponse — prototype-named keys (#150 review)", () => {
+  const custom = { input: 1, output: 2, cacheRead: 0.1, cacheCreate: 1.25 };
+
+  it("gives a 'constructor' row no defaultRate", () => {
+    const table = effectivePricing(DEFAULT_PRICING_TABLE, { constructor: custom });
+    const row = buildPricingResponse(table, []).rows.find((r) => r.model === "constructor");
+    expect(row).toEqual({ model: "constructor", rate: custom, source: "override" });
+  });
+
+  it("ignores a '__proto__' override and keeps the table's prototype", () => {
+    const overrides = JSON.parse(`{"__proto__": ${JSON.stringify(custom)}}`);
+    const table = effectivePricing(DEFAULT_PRICING_TABLE, overrides);
+    expect(Object.getPrototypeOf(table)).toBe(Object.prototype);
+    expect(Object.keys(table)).toEqual(Object.keys(DEFAULT_PRICING_TABLE));
   });
 });

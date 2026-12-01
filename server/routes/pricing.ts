@@ -41,7 +41,9 @@ export function buildPricingResponse(
     .sort()
     .map((model) => {
       const rate = pricing[model] as PricingRow["rate"];
-      const defaultRate = DEFAULT_PRICING_TABLE[model];
+      const defaultRate = Object.hasOwn(DEFAULT_PRICING_TABLE, model)
+        ? DEFAULT_PRICING_TABLE[model]
+        : undefined;
       const source = sameRate(rate, defaultRate) ? "default" : "override";
       return defaultRate ? { model, rate, source, defaultRate } : { model, rate, source };
     });
