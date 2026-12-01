@@ -240,12 +240,13 @@ describe("GET /api/sessions — filtering and sorting", () => {
       desc: string[];
       asc: string[];
     }> = [
-      // cost desc: s-b (largest input) > s-c > s-e; s-a/s-d/s-f tied and
-      // tie-break-ordered asc on sessionId.
+      // cost desc: s-b (largest input) > s-c > s-e > s-a/s-f (tied,
+      // tie-break-ordered asc on sessionId) > s-d (same tokens as s-a, but
+      // on Haiku 4.5, which costs half of Sonnet 5's rate).
       {
         sort: "costComputed",
-        desc: ["s-b", "s-c", "s-e", "s-a", "s-d", "s-f"],
-        asc: ["s-a", "s-d", "s-f", "s-e", "s-c", "s-b"],
+        desc: ["s-b", "s-c", "s-e", "s-a", "s-f", "s-d"],
+        asc: ["s-d", "s-a", "s-f", "s-e", "s-c", "s-b"],
       },
       // All durations 0 → tie-break is asc on sessionId regardless of direction.
       {
@@ -256,8 +257,8 @@ describe("GET /api/sessions — filtering and sorting", () => {
       // maxTurnCost mirrors costComputed (one turn per session here).
       {
         sort: "maxTurnCostComputed",
-        desc: ["s-b", "s-c", "s-e", "s-a", "s-d", "s-f"],
-        asc: ["s-a", "s-d", "s-f", "s-e", "s-c", "s-b"],
+        desc: ["s-b", "s-c", "s-e", "s-a", "s-f", "s-d"],
+        asc: ["s-d", "s-a", "s-f", "s-e", "s-c", "s-b"],
       },
     ];
     for (const { sort, desc, asc } of cases) {

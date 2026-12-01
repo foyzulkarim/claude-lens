@@ -3,7 +3,7 @@ import type { MetricsQuery, SeriesMetricsQuery } from "../../shared/metrics-cont
 import type { ApiCall, Session, Turn } from "../../shared/types.js";
 import { newQueryProbe } from "../observability.js";
 import { type MetricsInput, metrics } from "./engine.js";
-import { DEFAULT_PRICING_TABLE } from "./measures.js";
+import { OPUS_MODEL_KEY, type PricingTable } from "./measures.js";
 
 /** Asserts a value is non-null; throws with the given message otherwise. */
 function force<T>(v: T | null | undefined, msg: string): T {
@@ -96,7 +96,18 @@ function baseQuery(overrides: Partial<Omit<SeriesMetricsQuery, "mode">> = {}): M
   };
 }
 
-const PRICING = DEFAULT_PRICING_TABLE;
+/**
+ * One flat rate (the pre-#150 placeholder) for every model these fixtures
+ * use, so the hand-computed expectations test the engine, not the shipped
+ * list prices (#150).
+ */
+const FLAT_RATE = { input: 5.0, output: 25.0, cacheRead: 0.5, cacheCreate: 6.25 };
+const PRICING: PricingTable = {
+  "claude-sonnet-5": FLAT_RATE,
+  "claude-fable-5": FLAT_RATE,
+  "claude-haiku-4-5": FLAT_RATE,
+  [OPUS_MODEL_KEY]: FLAT_RATE,
+};
 
 describe("metrics — end-to-end acceptance against hand-computed fixtures", () => {
   const calls = [
@@ -1119,7 +1130,7 @@ describe("metrics — new dashboard measures (toolErrors, cacheSavingsComputed, 
   });
 
   it("routingSavingsComputed produces valid series with no NaN/Infinity", () => {
-    // All placeholder rates are identical, so the Opus-uncached and
+    // All PRICING rates are identical, so the Opus-uncached and
     // current-model-uncached counterfactuals are equal — routing = 0 by
     // construction. (Pre-fix, this was wrongly 2.25 from the
     // `opusUncached - actual` formula; post-fix it is correctly 0.)
@@ -1156,7 +1167,7 @@ describe("metrics — new dashboard measures (toolErrors, cacheSavingsComputed, 
     const customPricing = {
       "claude-sonnet-5": { input: 5.0, output: 25.0, cacheRead: 0.5, cacheCreate: 6.25 },
       "claude-haiku-4-5": { input: 0.3, output: 1.5, cacheRead: 0.03, cacheCreate: 0.375 },
-      "claude-opus-4-8": { input: 15.0, output: 75.0, cacheRead: 1.5, cacheCreate: 18.75 },
+      [OPUS_MODEL_KEY]: { input: 15.0, output: 75.0, cacheRead: 1.5, cacheCreate: 18.75 },
     };
     const calls = [
       call({
@@ -1206,7 +1217,7 @@ describe("metrics — new dashboard measures (toolErrors, cacheSavingsComputed, 
     const actualVal = actualResult[0]?.points[0]?.value ?? 0;
 
     const opusUncached = calls.reduce((sum, call) => {
-      const rate = force(customPricing["claude-opus-4-8"], "Opus not in pricing table");
+      const rate = force(customPricing[OPUS_MODEL_KEY], "Opus not in pricing table");
       const { inputTokens, outputTokens, cacheReadTokens, cacheCreateTokens } = call.usage;
       return (
         sum +

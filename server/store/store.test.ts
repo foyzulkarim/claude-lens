@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiCall } from "../../shared/types.js";
 import type { WsServerMessage } from "../../shared/ws-protocol.js";
 import type { ParseTranscriptResult } from "../ingest/parse-transcript.js";
+import { buildRuntimeMetadata } from "../runtime.js";
 import { computeScorecard } from "../scorecard/engine.js";
 import { Store } from "./store.js";
 
@@ -1186,5 +1187,40 @@ describe("Store health counters (#P4-14 TC-1)", () => {
     expect(snap.dedup.rawLines).toBe(0);
     expect(snap.dedup.duplicates).toBe(0);
     expect(snap.parseErrors.malformedLines).toBe(0);
+  });
+});
+
+describe("Store — models seen and pricing coverage (#150)", () => {
+  function seededStore() {
+    const { store } = makeStore();
+    store.updatePricing(buildRuntimeMetadata());
+    store.applyRecords(
+      "s1",
+      batch([
+        call({ sessionId: "s1", model: "claude-opus-5-5[1m]" }),
+        call({ sessionId: "s1", model: "claude-haiku-4-5-20251001" }),
+        call({ sessionId: "s1", model: "<synthetic>" }),
+      ]),
+    );
+    store.applyRecords("s2", batch([call({ sessionId: "s2", model: "claude-opus-9-9" })]));
+    return store;
+  }
+
+  it("getModelsSeen returns normalized ids, sorted, without pseudo-models", () => {
+    const store = seededStore();
+    expect(store.getModelsSeen()).toEqual([
+      "claude-haiku-4-5",
+      "claude-opus-5-5",
+      "claude-opus-9-9",
+    ]);
+    store.stop();
+  });
+
+  it("health lists only the model with no row as unpriced (no family fallback)", () => {
+    const store = seededStore();
+    const { pricingCoverage } = store.getHealthSnapshot();
+    expect(pricingCoverage.modelsSeen).toEqual(store.getModelsSeen());
+    expect(pricingCoverage.unpricedModels).toEqual(["claude-opus-9-9"]);
+    store.stop();
   });
 });

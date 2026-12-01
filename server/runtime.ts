@@ -10,7 +10,12 @@
  * every downstream consumer reads the same shape.
  */
 import type { ScanRootConfig } from "../shared/settings-contract.js";
-import { DEFAULT_PRICING_TABLE, type PricingTable, priceUsage } from "./metrics/measures.js";
+import {
+  DEFAULT_PRICING_TABLE,
+  effectivePricing,
+  type PricingTable,
+  priceUsage,
+} from "./metrics/measures.js";
 import { resolveContextWindow } from "./metrics/model-metadata.js";
 import type { ContextResolver, Pricer } from "./store/derive-session.js";
 
@@ -44,8 +49,13 @@ export interface RuntimeMetadata {
 }
 
 /**
- * Build the default runtime metadata: V2 placeholder pricing + the
- * local model-metadata catalog. The CLI calls this once at startup.
+ * Build the runtime metadata: shipped default pricing + the local
+ * model-metadata catalog. The CLI calls this once at startup.
+ *
+ * `overrides.pricing` holds the user's stored overrides only (#150): it is
+ * merged over `DEFAULT_PRICING_TABLE` by `effectivePricing`, so a model the
+ * user never edited keeps the shipped default, also after an upgrade that
+ * changes it. All-zero override rows are ignored.
  *
  * Partial overrides are deep-merged — passing only `{ pricing }` keeps the
  * default resolver; the `pricer` is always rebuilt from the final
@@ -57,7 +67,7 @@ export interface RuntimeMetadata {
  * category) now has one site to land.
  */
 export function buildRuntimeMetadata(overrides: Partial<RuntimeMetadata> = {}): RuntimeMetadata {
-  const pricing = overrides.pricing ?? DEFAULT_PRICING_TABLE;
+  const pricing = effectivePricing(DEFAULT_PRICING_TABLE, overrides.pricing);
   const pricer: Pricer = (usage, model) => priceUsage(usage, model, pricing);
   const contextResolver = overrides.contextResolver ?? ((model) => resolveContextWindow(model));
   return { pricing, pricer, contextResolver };

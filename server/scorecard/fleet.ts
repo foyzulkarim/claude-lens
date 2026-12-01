@@ -14,7 +14,7 @@ import type {
   WasteEventKind,
   WasteEventView,
 } from "../../shared/scorecard-contract.js";
-import type { PricingTable } from "../metrics/measures.js";
+import { lookupRate, type PricingTable } from "../metrics/measures.js";
 
 /**
  * The pure serving-layer fleet projector (mirrors `store/fleet-baselines.ts`):
@@ -126,7 +126,7 @@ export function priceWasteEntry(
   sessionId: string,
   pricing: PricingTable,
 ): WasteEventView {
-  const rate = pricing[entry.model];
+  const rate = lookupRate(pricing, entry.model);
   const costEstimate = rate
     ? (entry.rewrittenTokens * Math.max(rate.cacheCreate - rate.cacheRead, 0)) / 1_000_000
     : null;

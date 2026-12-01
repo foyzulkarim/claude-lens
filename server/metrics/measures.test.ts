@@ -3,9 +3,26 @@ import type { ApiCall, Session, Turn } from "../../shared/types.js";
 import {
   computeMeasure,
   DEFAULT_PRICING_TABLE,
+  effectivePricing,
+  lookupRate,
   type MeasureScope,
+  type ModelRate,
+  OPUS_MODEL_KEY,
+  type PricingTable,
   uncachedPrice,
 } from "./measures.js";
+
+/**
+ * One flat rate for every model the savings tests use — the pre-#150
+ * placeholder rate. The hand-computed expectations below are easier to
+ * read with one rate, and they test the formulas, not the shipped prices.
+ */
+const FLAT_RATE: ModelRate = { input: 5.0, output: 25.0, cacheRead: 0.5, cacheCreate: 6.25 };
+const FLAT_PRICING: PricingTable = {
+  "claude-sonnet-5": FLAT_RATE,
+  "claude-haiku-4-5": FLAT_RATE,
+  [OPUS_MODEL_KEY]: FLAT_RATE,
+};
 
 /** Asserts a value is non-null; throws with the given message otherwise. Used to
  * satisfy Biome's noNonNullAssertion rule when we *know* a fixture produces a
@@ -205,20 +222,88 @@ describe("computeMeasure — cost measures", () => {
     expect(computeMeasure("costComputed", scope, DEFAULT_PRICING_TABLE)).toBe(0);
   });
 
-  it("DEFAULT_PRICING_TABLE covers the four known models with the placeholder legacy rates", () => {
+  it("DEFAULT_PRICING_TABLE prices each current model id with a non-zero rate (#150 R1)", () => {
     for (const model of [
-      "claude-sonnet-5",
-      "claude-fable-5",
-      "claude-opus-4-8",
-      "claude-haiku-4-5",
+      "claude-opus-5-5",
+      "claude-sonnet-5-5",
+      "claude-fable-5-1",
+      "claude-fable-5-2",
+      "claude-haiku-5-5",
+      "claude-opus-5",
     ]) {
-      expect(DEFAULT_PRICING_TABLE[model]).toEqual({
-        input: 5.0,
-        output: 25.0,
-        cacheRead: 0.5,
-        cacheCreate: 6.25,
-      });
+      const scope: MeasureScope = {
+        calls: [
+          call({
+            model,
+            usage: {
+              inputTokens: 1000,
+              outputTokens: 1000,
+              cacheReadTokens: 0,
+              cacheCreateTokens: 0,
+            },
+          }),
+        ],
+        turns: [],
+        sessions: [],
+      };
+      expect(computeMeasure("costComputed", scope, DEFAULT_PRICING_TABLE)).toBeGreaterThan(0);
     }
+  });
+
+  it("DEFAULT_PRICING_TABLE holds the list prices for Opus 5.5 (cache write = 1.25x input)", () => {
+    expect(DEFAULT_PRICING_TABLE["claude-opus-5-5"]).toEqual({
+      input: 4,
+      output: 20,
+      cacheRead: 0.2,
+      cacheCreate: 5,
+    });
+  });
+});
+
+describe("lookupRate (#150 A2)", () => {
+  it("prices a [1m] context marker and a dated snapshot as the base model", () => {
+    const base = DEFAULT_PRICING_TABLE["claude-opus-5-5"];
+    expect(lookupRate(DEFAULT_PRICING_TABLE, "claude-opus-5-5[1m]")).toEqual(base);
+    expect(lookupRate(DEFAULT_PRICING_TABLE, "claude-opus-5-5-20261001")).toEqual(base);
+  });
+
+  it("gives no family fallback: an unknown version of a known family is unpriced", () => {
+    expect(lookupRate(DEFAULT_PRICING_TABLE, "claude-opus-9-9")).toBeUndefined();
+    expect(lookupRate(DEFAULT_PRICING_TABLE, "gpt-whatever")).toBeUndefined();
+  });
+
+  it("does not match inherited object keys", () => {
+    expect(lookupRate(DEFAULT_PRICING_TABLE, "toString")).toBeUndefined();
+  });
+});
+
+describe("effectivePricing (#150 A1)", () => {
+  const custom: ModelRate = { input: 1, output: 2, cacheRead: 0.1, cacheCreate: 1.25 };
+  const zero: ModelRate = { input: 0, output: 0, cacheRead: 0, cacheCreate: 0 };
+
+  it("returns the defaults when there are no overrides", () => {
+    expect(effectivePricing(DEFAULT_PRICING_TABLE)).toEqual(DEFAULT_PRICING_TABLE);
+  });
+
+  it("merges one override row over the defaults and keeps every other default", () => {
+    const table = effectivePricing(DEFAULT_PRICING_TABLE, { "claude-opus-5-5": custom });
+    expect(table["claude-opus-5-5"]).toEqual(custom);
+    expect(table["claude-sonnet-5-5"]).toEqual(DEFAULT_PRICING_TABLE["claude-sonnet-5-5"]);
+  });
+
+  it("ignores all-zero override rows (legacy placeholder data)", () => {
+    const table = effectivePricing(DEFAULT_PRICING_TABLE, { "claude-opus-4-8": zero });
+    expect(table["claude-opus-4-8"]).toEqual(DEFAULT_PRICING_TABLE["claude-opus-4-8"]);
+  });
+
+  it("normalizes override keys and adds rows for new models", () => {
+    const table = effectivePricing(DEFAULT_PRICING_TABLE, { "claude-new-1-20270101": custom });
+    expect(table["claude-new-1"]).toEqual(custom);
+  });
+
+  it("does not mutate the defaults", () => {
+    effectivePricing(DEFAULT_PRICING_TABLE, { "claude-opus-5-5": custom });
+    expect(DEFAULT_PRICING_TABLE["claude-opus-5-5"]?.input).toBe(4);
   });
 });
 
@@ -388,10 +473,7 @@ describe("computeMeasure — cacheSavingsComputed", () => {
       turns: [],
       sessions: [],
     };
-    expect(computeMeasure("cacheSavingsComputed", scope, DEFAULT_PRICING_TABLE)).toBeCloseTo(
-      4.5,
-      10,
-    );
+    expect(computeMeasure("cacheSavingsComputed", scope, FLAT_PRICING)).toBeCloseTo(4.5, 10);
   });
 
   it("matches hand-rolled expectations on a mixed call", () => {
@@ -414,10 +496,7 @@ describe("computeMeasure — cacheSavingsComputed", () => {
       turns: [],
       sessions: [],
     };
-    expect(computeMeasure("cacheSavingsComputed", scope, DEFAULT_PRICING_TABLE)).toBeCloseTo(
-      0.36,
-      10,
-    );
+    expect(computeMeasure("cacheSavingsComputed", scope, FLAT_PRICING)).toBeCloseTo(0.36, 10);
   });
 
   it("sums across multiple calls", () => {
@@ -446,10 +525,7 @@ describe("computeMeasure — cacheSavingsComputed", () => {
     // Call 1: uncached=10, actual=5.5, savings=4.5
     // Call 2: uncached=5, actual=5, savings=0
     // total = 4.5
-    expect(computeMeasure("cacheSavingsComputed", scope, DEFAULT_PRICING_TABLE)).toBeCloseTo(
-      4.5,
-      10,
-    );
+    expect(computeMeasure("cacheSavingsComputed", scope, FLAT_PRICING)).toBeCloseTo(4.5, 10);
   });
 
   it("returns null when any call's model is unpriced", () => {
@@ -483,7 +559,7 @@ describe("computeMeasure — routingSavingsComputed", () => {
     // (the "model mix" savings). Pre-fix this was `opusUncached - actual`
     // which double-counted against cacheSavingsComputed.
     //
-    // Rates: identical placeholder across all four models, so
+    // Rates: FLAT_PRICING, one rate for every model, so
     // opusUncached == currentUncached and routing == 0 by construction.
     // The test now pins the "no synthetic Opus-vs-Sonnet gap while
     // placeholder rates remain flat" invariant — once #P4-15 wires
@@ -505,10 +581,7 @@ describe("computeMeasure — routingSavingsComputed", () => {
     // opusUncached = (1M+1M)*5/1M = 10
     // currentUncached = (1M+1M)*5/1M = 10  (same placeholder rate)
     // routing = opusUncached - currentUncached = 0
-    expect(computeMeasure("routingSavingsComputed", scope, DEFAULT_PRICING_TABLE)).toBeCloseTo(
-      0,
-      10,
-    );
+    expect(computeMeasure("routingSavingsComputed", scope, FLAT_PRICING)).toBeCloseTo(0, 10);
   });
 
   it("routing = opusUncached - currentUncached; cache + routing = opusUncached - actual (A8 invariant)", () => {
@@ -516,7 +589,7 @@ describe("computeMeasure — routingSavingsComputed", () => {
     const pricing = {
       "claude-sonnet-5": { input: 5.0, output: 25.0, cacheRead: 0.5, cacheCreate: 6.25 },
       "claude-haiku-4-5": { input: 0.3, output: 1.5, cacheRead: 0.03, cacheCreate: 0.375 },
-      "claude-opus-4-8": { input: 15.0, output: 75.0, cacheRead: 1.5, cacheCreate: 18.75 },
+      [OPUS_MODEL_KEY]: { input: 15.0, output: 75.0, cacheRead: 1.5, cacheCreate: 18.75 },
     };
     const scope: MeasureScope = {
       calls: [
@@ -555,7 +628,7 @@ describe("computeMeasure — routingSavingsComputed", () => {
       computeMeasure("costComputed", scope, pricing),
       "costComputed unexpectedly null",
     );
-    const opusRate = force(pricing["claude-opus-4-8"], "Opus not in pricing table");
+    const opusRate = force(pricing[OPUS_MODEL_KEY], "Opus not in pricing table");
     const opusUncached = scope.calls.reduce((sum, call) => {
       const { inputTokens, outputTokens, cacheReadTokens, cacheCreateTokens } = call.usage;
       return (
@@ -601,8 +674,8 @@ describe("computeMeasure — routingSavingsComputed", () => {
     expect(computeMeasure("routingSavingsComputed", scope, DEFAULT_PRICING_TABLE)).toBeNull();
   });
 
-  it("handles a known cheap model vs Opus (placeholder rates identical, so routing = 0)", () => {
-    // All placeholder rates in DEFAULT_PRICING_TABLE are identical, so the
+  it("handles a known cheap model vs Opus (flat test rates, so routing = 0)", () => {
+    // All rates in FLAT_PRICING are identical, so the
     // Opus and current-model uncached counterfactuals are equal — the
     // routing-only savings are 0 by construction. Cache savings still
     // (post-fix) reflects only the cache-discount component. This test
@@ -628,14 +701,8 @@ describe("computeMeasure — routingSavingsComputed", () => {
     // currentUncached = (1M+500k)*5/1M = 7.5  (same placeholder rate)
     // routing = opusUncached - currentUncached = 0
     // cache = currentUncached - actual = 7.5 - 5.25 = 2.25
-    expect(computeMeasure("routingSavingsComputed", scope, DEFAULT_PRICING_TABLE)).toBeCloseTo(
-      0,
-      10,
-    );
-    expect(computeMeasure("cacheSavingsComputed", scope, DEFAULT_PRICING_TABLE)).toBeCloseTo(
-      2.25,
-      10,
-    );
+    expect(computeMeasure("routingSavingsComputed", scope, FLAT_PRICING)).toBeCloseTo(0, 10);
+    expect(computeMeasure("cacheSavingsComputed", scope, FLAT_PRICING)).toBeCloseTo(2.25, 10);
   });
 
   it("regression: cache-heavy fixture where the old double-counting formula diverges measurably", () => {
@@ -645,7 +712,7 @@ describe("computeMeasure — routingSavingsComputed", () => {
     // prevents regressing back to the double-counted version (review #1).
     const pricing = {
       "claude-sonnet-5": { input: 5.0, output: 25.0, cacheRead: 0.5, cacheCreate: 6.25 },
-      "claude-opus-4-8": { input: 15.0, output: 75.0, cacheRead: 1.5, cacheCreate: 18.75 },
+      [OPUS_MODEL_KEY]: { input: 15.0, output: 75.0, cacheRead: 1.5, cacheCreate: 18.75 },
     };
     const scope: MeasureScope = {
       calls: [

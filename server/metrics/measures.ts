@@ -2,7 +2,9 @@ import type { Measure } from "../../shared/metrics-contract.js";
 import type { GateSummaryLite } from "../../shared/gates-cache-contract.js";
 import {
   DEFAULT_MODEL_KEYS,
+  isAllZeroRate,
   type ModelRate,
+  normalizeModelId,
   type PricingTable,
 } from "../../shared/pricing-contract.js";
 import type { ApiCall, Session, TokenUsage, Turn } from "../../shared/types.js";
@@ -13,25 +15,79 @@ import { groupLogicalTurns } from "../store/logical-turns.js";
 // every existing importer of these types from this module keeps compiling unchanged.
 export type { ModelRate, PricingTable };
 
-// Placeholder values (V1's flat legacy rates), applied identically across all
-// four known model names for now — explicit decision this session: assume
-// numbers now, real per-model structure is what matters. #P4-15's Settings
-// pricing editor overrides this at runtime; a follow-up commit corrects the
-// numbers.
-const PLACEHOLDER_RATE: ModelRate = { input: 5.0, output: 25.0, cacheRead: 0.5, cacheCreate: 6.25 };
+/**
+ * Builds a rate from the input/output list price and the per-model
+ * cache-read price. 5-minute cache writes cost 1.25x input on every model.
+ * 1-hour cache writes (2x input) are not separated in `ModelRate`; they price
+ * at the 5-minute rate (#150 Open Question 2, out of scope).
+ */
+function rate(input: number, output: number, cacheRead: number): ModelRate {
+  return { input, output, cacheRead, cacheCreate: input * 1.25 };
+}
 
 /**
- * The Opus model key — used both as the pricing-table entry and as the
- * counterfactual assumption in `routingSavingsComputed`. The default
- * pricing table's full key list comes from the shared pricing contract
- * (`DEFAULT_MODEL_KEYS`) so the client pricing editor (#P4-15) and the
- * server defaults can't drift on a future model addition.
+ * Anthropic first-party list prices, $ per 1,000,000 tokens (#150).
+ * Source: platform.claude.com pricing, as cached in the claude-api skill on
+ * 2026-11-03. Cache reads are 0.025x input on Fable/Mythos 5.1+, 0.05x on
+ * Opus 5.5 and Sonnet 5.5, and 0.1x elsewhere. Haiku 5.5 uses its
+ * <=100K-token prompt rate card; longer prompts cost 5x and are understated.
+ * Fast mode is not visible in transcripts and prices at the standard rate.
  */
-export const OPUS_MODEL_KEY = "claude-opus-4-8";
+const DEFAULT_RATES: Record<(typeof DEFAULT_MODEL_KEYS)[number], ModelRate> = {
+  "claude-fable-5-2": rate(8, 40, 0.2),
+  "claude-fable-5-1": rate(10, 50, 0.25),
+  "claude-fable-5": rate(10, 50, 1),
+  "claude-mythos-5-2": rate(8, 40, 0.2),
+  "claude-mythos-5-1": rate(10, 50, 0.25),
+  "claude-mythos-5": rate(10, 50, 1),
+  "claude-opus-5-5": rate(4, 20, 0.2),
+  "claude-opus-5": rate(5, 25, 0.5),
+  "claude-opus-4-8": rate(5, 25, 0.5),
+  "claude-opus-4-7": rate(5, 25, 0.5),
+  "claude-opus-4-6": rate(5, 25, 0.5),
+  "claude-sonnet-5-5": rate(2, 10, 0.1),
+  "claude-sonnet-5": rate(2, 10, 0.2),
+  "claude-sonnet-4-6": rate(3, 15, 0.3),
+  "claude-haiku-5-5": rate(0.1, 0.5, 0.01),
+  "claude-haiku-4-5": rate(1, 5, 0.1),
+};
+
+/**
+ * The Opus model key — the counterfactual assumption in
+ * `routingSavingsComputed`. The newest Opus in the defaults (#150 OQ3).
+ */
+export const OPUS_MODEL_KEY = "claude-opus-5-5";
 
 export const DEFAULT_PRICING_TABLE: PricingTable = Object.fromEntries(
-  DEFAULT_MODEL_KEYS.map((model) => [model, PLACEHOLDER_RATE]),
+  DEFAULT_MODEL_KEYS.map((model) => [model, DEFAULT_RATES[model]]),
 ) as PricingTable;
+
+/**
+ * The one pricing-table lookup (#150 A2). Normalizes the incoming model id
+ * (`[1m]`, `-YYYYMMDD`) so a deployment id prices as its base model. No
+ * family fallback: an id with no row is unpriced (`undefined`).
+ */
+export function lookupRate(pricing: PricingTable, model: string): ModelRate | undefined {
+  const key = normalizeModelId(model);
+  return Object.hasOwn(pricing, key) ? pricing[key] : undefined;
+}
+
+/**
+ * Shipped defaults merged with the user's stored overrides (#150 A1).
+ * Override keys are normalized. An all-zero override row is legacy
+ * placeholder data from the pre-#150 editor and counts as "no override".
+ */
+export function effectivePricing(
+  defaults: PricingTable,
+  overrides: PricingTable = {},
+): PricingTable {
+  const table: PricingTable = { ...defaults };
+  for (const [model, override] of Object.entries(overrides)) {
+    if (isAllZeroRate(override)) continue;
+    table[normalizeModelId(model)] = override;
+  }
+  return table;
+}
 
 /** An already-filtered/grouped/bucketed slice of data for one (measure x group x bucket) cell. */
 export interface MeasureScope {
@@ -52,7 +108,7 @@ export function priceCall(call: ApiCall, pricing: PricingTable): number {
  * — the established convention for "no price available" (review finding #8).
  */
 export function priceUsage(usage: TokenUsage, model: string, pricing: PricingTable): number {
-  const rate = pricing[model];
+  const rate = lookupRate(pricing, model);
   if (!rate) return 0;
   const { inputTokens, outputTokens, cacheReadTokens, cacheCreateTokens } = usage;
   return (
@@ -70,7 +126,7 @@ export function priceUsage(usage: TokenUsage, model: string, pricing: PricingTab
  * Returns null if the call's model is unpriced.
  */
 export function uncachedPrice(call: ApiCall, pricing: PricingTable): number | null {
-  const rate = pricing[call.model];
+  const rate = lookupRate(pricing, call.model);
   if (!rate) return null;
   const { inputTokens, outputTokens, cacheReadTokens, cacheCreateTokens } = call.usage;
   return (
@@ -214,7 +270,7 @@ export function computeMeasure(
       // Opus is assumed to be in the pricing table (default entry always
       // present). An unpriced call's "current-model uncached" counterfactual
       // is meaningless — poison the bucket to null rather than fabricate.
-      const opusRate = pricing[OPUS_MODEL_KEY];
+      const opusRate = lookupRate(pricing, OPUS_MODEL_KEY);
       if (!opusRate || scope.calls.length === 0) return null;
       let savings = 0;
       for (const call of scope.calls) {
