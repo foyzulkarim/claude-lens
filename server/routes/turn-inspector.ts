@@ -33,12 +33,6 @@ export function registerTurnInspectorRoute(
   store: Store,
   options: RegisterTurnInspectorRouteOptions = {},
 ): void {
-  const pricer = options.pricer;
-  const runtime: RuntimeMetadata = {
-    pricer,
-    contextResolver: options.contextResolver,
-  };
-
   app.get<{ Params: { id: string; n: string } }>(
     "/api/sessions/:id/turns/:n",
     async (request, reply) => {
@@ -55,6 +49,13 @@ export function registerTurnInspectorRoute(
         return reply.code(404).send(body);
       }
 
+      // Live pricer per request (#150 A7), so a Settings save reaches
+      // this page without a restart.
+      const pricer = store.getPricer() ?? options.pricer;
+      const runtime: RuntimeMetadata = {
+        pricer,
+        contextResolver: options.contextResolver,
+      };
       const baselines = buildFleetBaselines(store, pricer);
       const response = projectTurnInspector(
         snapshot,

@@ -38,6 +38,8 @@ export interface RegisterMetricsRouteOptions {
    * "store says $0, route says $0 from defaults, real catalog disagrees"
    * drift that motivated T5. Optional: when omitted (e.g. legacy
    * tests), falls back to `DEFAULT_PRICING_TABLE`.
+   * Fallback only (#150): each request reads `store.getPricing()` first,
+   * so a Settings save takes effect without a restart.
    */
   pricing?: PricingTable;
   /**
@@ -288,13 +290,6 @@ export function registerMetricsRoute(
   store: Store,
   options: RegisterMetricsRouteOptions = {},
 ): void {
-  // Resolve the runtime pricing once at registration time and close over it
-  // for every request — the H-risk seam from T5's spec. Importing
-  // `DEFAULT_PRICING_TABLE` here at request time would let a future
-  // Settings-driven override silently disagree with the table the Store
-  // used to derive `costComputed`, exactly the regression T5 is here to
-  // prevent.
-  const pricing = options.pricing ?? DEFAULT_PRICING_TABLE;
   // ARCH-p4-12 §Cross-Cutting: the per-session gate summaries map is
   // resolved once per request from the cache and passed into the metrics
   // engine for the `gatePassRate` measure. Optional — when omitted, the
@@ -318,6 +313,12 @@ export function registerMetricsRoute(
     // #119 exists to close. `engine;dur` still means the engine alone.
     const probe = newQueryProbe();
     const requestStart = performance.now();
+
+    // Read the live pricing per request (#150 A7): the same table the Store
+    // used to derive `costComputed`, including a Settings save made after
+    // startup. `options.pricing` is the fallback for tests whose Store has
+    // no pricing.
+    const pricing = store.getPricing() ?? options.pricing ?? DEFAULT_PRICING_TABLE;
 
     const sessions = store.listSessions();
     // Only resolve gate summaries when the query asks for `gatePassRate`

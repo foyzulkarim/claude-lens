@@ -89,6 +89,8 @@ export interface RegisterCacheLabRouteOptions {
    * Store's costComputed agree on rates. Optional: when omitted, falls
    * back to `DEFAULT_PRICING_TABLE` for tests that don't care about
    * pricing.
+   * Fallback only (#150): each request reads `store.getPricing()` first,
+   * so a Settings save takes effect without a restart.
    */
   pricing?: PricingTable;
 }
@@ -105,8 +107,6 @@ export function registerCacheLabRoute(
   store: Store,
   options: RegisterCacheLabRouteOptions = {},
 ): void {
-  const pricing = options.pricing ?? DEFAULT_PRICING_TABLE;
-
   app.post(
     "/api/cache-lab",
     async (request, reply): Promise<CacheLabAnalysis | { error: string }> => {
@@ -120,6 +120,9 @@ export function registerCacheLabRoute(
       // The analyst walks arrays in-memory; this captures the exact
       // fleet state the analysis corresponds to so concurrent ingest
       // can't interleave mid-analysis.
+      // Live pricing per request (#150 A7), so a Settings save reaches
+      // Cache Lab without a restart.
+      const pricing = store.getPricing() ?? options.pricing ?? DEFAULT_PRICING_TABLE;
       const input = {
         calls: store.listCalls(),
         turns: store.listTurns(),

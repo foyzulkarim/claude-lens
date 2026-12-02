@@ -92,6 +92,7 @@ type InvalidationAction =
   | { kind: "gates" }
   | { kind: "searchIndex" }
   | { kind: "health" }
+  | { kind: "pricing" }
   | { kind: "scorecard" };
 
 function actionKey(action: InvalidationAction): string {
@@ -106,6 +107,7 @@ function actionKey(action: InvalidationAction): string {
     case "gates":
     case "searchIndex":
     case "health":
+    case "pricing":
     case "scorecard":
       return action.kind;
   }
@@ -125,8 +127,9 @@ function actionsForMessage(message: WsServerMessage): InvalidationAction[] {
       // definition — invalidate both prefixes so every card refetches
       // without the page needing to thread its own subscriptions. The
       // Data Health page (#P4-14) also needs a fresh read — a new
-      // session contributes to fleet coverage counts.
-      return [{ kind: "metrics" }, { kind: "sessions" }, { kind: "health" }];
+      // session contributes to fleet coverage counts. The pricing query
+      // (#150) refetches too: a new session can bring a model with no price.
+      return [{ kind: "metrics" }, { kind: "sessions" }, { kind: "health" }, { kind: "pricing" }];
     case "session-updated":
       // Per-session invalidation (ARCH T5, #P4-5): mounted detail queries
       // for THIS session refetch; the metrics/list paths invalidate too
@@ -145,7 +148,8 @@ function actionsForMessage(message: WsServerMessage): InvalidationAction[] {
       // transcript write. The scorecard prefix covers both surfaces
       // (ARCH-124, T7/R9): the appended session's own Scorecard section
       // AND the fleet-wide Dashboard Biggest Lever card, which shares the
-      // same `["scorecard", ...]` prefix.
+      // same `["scorecard", ...]` prefix. The pricing query (#150) refetches
+      // so the unpriced-model banner names a model as soon as it appears.
       return [
         { kind: "metrics" },
         { kind: "session", sessionId: message.sessionId },
@@ -153,6 +157,7 @@ function actionsForMessage(message: WsServerMessage): InvalidationAction[] {
         { kind: "sessions" },
         { kind: "gates" },
         { kind: "health" },
+        { kind: "pricing" },
         { kind: "scorecard" },
       ];
     case "session-prompts-changed":
@@ -209,6 +214,10 @@ function applyInvalidationAction(queryClient: QueryClient, action: InvalidationA
       // fleet rollup. `scan-updated`'s `all` action already covers
       // this via `queryClient.invalidateQueries()` with no key.
       queryClient.invalidateQueries({ queryKey: qk.prefixes.health });
+      return;
+    case "pricing":
+      // #150: the unpriced-model banner and the Settings pricing editor.
+      queryClient.invalidateQueries({ queryKey: qk.prefixes.pricing });
       return;
     case "scorecard":
       // ARCH-124, T7/R9: matches both `qk.scorecard(sessionId)` and
