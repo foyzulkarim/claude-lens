@@ -246,6 +246,35 @@ describe("analyzeCacheLab — economics + nullability", () => {
   });
 });
 
+describe("analyzeCacheLab — pseudo-models", () => {
+  it("keeps the same economics when a <synthetic> entry is in scope (#150)", () => {
+    const real = call({
+      uuid: "real",
+      messageId: "real",
+      timestamp: "2026-06-10T10:00:01.000Z",
+      usage: { ...call().usage, cacheReadTokens: 50_000 },
+    });
+    // First in the session, so it would also poison the per-session net.
+    const synthetic = call({
+      uuid: "syn",
+      messageId: "syn",
+      model: "<synthetic>",
+      usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreateTokens: 0 },
+    });
+    const economics = (calls: ApiCall[]) =>
+      analyzeCacheLab(
+        { calls, turns: [], sessions: [], pricing: DEFAULT_PRICING_TABLE },
+        baseQuery(),
+      ).economics;
+
+    const withSynthetic = economics([synthetic, real]);
+    expect(withSynthetic.pricingComplete).toBe(true);
+    expect(withSynthetic.cacheSavings).toBeGreaterThan(0);
+    expect(withSynthetic.netBenefit).toBeGreaterThan(0);
+    expect(withSynthetic).toEqual(economics([real]));
+  });
+});
+
 describe("analyzeCacheLab — TTL mix reconciliation", () => {
   it("reconciles 5m + 1h + unknown = total cacheCreateTokens", () => {
     const calls: ApiCall[] = [

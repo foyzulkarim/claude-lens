@@ -6,6 +6,7 @@ import {
   type ModelRate,
   normalizeModelId,
   type PricingTable,
+  PSEUDO_MODEL_IDS,
 } from "../../shared/pricing-contract.js";
 import type { ApiCall, Session, TokenUsage, Turn } from "../../shared/types.js";
 import { groupLogicalTurns } from "../store/logical-turns.js";
@@ -64,12 +65,18 @@ export const DEFAULT_PRICING_TABLE: PricingTable = Object.fromEntries(
   DEFAULT_MODEL_KEYS.map((model) => [model, DEFAULT_RATES[model]]),
 ) as PricingTable;
 
+/** The rate for pseudo-models (`<synthetic>`): no API call was made, so nothing was billed. */
+const PSEUDO_MODEL_RATE: ModelRate = { input: 0, output: 0, cacheRead: 0, cacheCreate: 0 };
+
 /**
  * The one pricing-table lookup (#150 A2). Normalizes the incoming model id
  * (`[1m]`, `-YYYYMMDD`) so a deployment id prices as its base model. No
- * family fallback: an id with no row is unpriced (`undefined`).
+ * family fallback: an id with no row is unpriced (`undefined`). A
+ * pseudo-model is a known $0, not unpriced, so one locally generated entry
+ * cannot turn a savings total or Cache Lab's economics into "unpriced".
  */
 export function lookupRate(pricing: PricingTable, model: string): ModelRate | undefined {
+  if (PSEUDO_MODEL_IDS.includes(model)) return PSEUDO_MODEL_RATE;
   const key = normalizeModelId(model);
   return Object.hasOwn(pricing, key) ? pricing[key] : undefined;
 }

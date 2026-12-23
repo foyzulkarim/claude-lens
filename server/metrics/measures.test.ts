@@ -289,6 +289,42 @@ describe("lookupRate (#150 A2)", () => {
     expect(lookupRate(DEFAULT_PRICING_TABLE, "gpt-whatever")).toBeUndefined();
   });
 
+  it("prices the <synthetic> pseudo-model at $0, not as unpriced", () => {
+    expect(lookupRate(DEFAULT_PRICING_TABLE, "<synthetic>")).toEqual({
+      input: 0,
+      output: 0,
+      cacheRead: 0,
+      cacheCreate: 0,
+    });
+  });
+
+  it("keeps the savings measures when a <synthetic> call shares the scope", () => {
+    const usage = {
+      inputTokens: 1000,
+      outputTokens: 1000,
+      cacheReadTokens: 50_000,
+      cacheCreateTokens: 0,
+    };
+    const zero = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreateTokens: 0 };
+    const real = call({ model: "claude-sonnet-5-5", usage });
+    const synthetic = call({ model: "<synthetic>", usage: zero });
+    for (const measure of ["cacheSavingsComputed", "routingSavingsComputed"] as const) {
+      const alone = computeMeasure(
+        measure,
+        { calls: [real], turns: [], sessions: [] },
+        DEFAULT_PRICING_TABLE,
+      );
+      expect(alone).toBeGreaterThan(0);
+      expect(
+        computeMeasure(
+          measure,
+          { calls: [synthetic, real], turns: [], sessions: [] },
+          DEFAULT_PRICING_TABLE,
+        ),
+      ).toBe(alone);
+    }
+  });
+
   it("does not match inherited object keys", () => {
     expect(lookupRate(DEFAULT_PRICING_TABLE, "toString")).toBeUndefined();
   });
