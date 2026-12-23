@@ -224,6 +224,8 @@ describe("computeMeasure — cost measures", () => {
 
   it("DEFAULT_PRICING_TABLE prices each current model id with a non-zero rate (#150 R1)", () => {
     for (const model of [
+      "claude-opus-5-6",
+      "claude-sonnet-5-6",
       "claude-opus-5-5",
       "claude-sonnet-5-5",
       "claude-fable-5-1",
@@ -256,6 +258,21 @@ describe("computeMeasure — cost measures", () => {
       output: 20,
       cacheRead: 0.2,
       cacheCreate: 5,
+    });
+  });
+
+  it("DEFAULT_PRICING_TABLE holds the list prices for Opus 5.6 and Sonnet 5.6", () => {
+    expect(DEFAULT_PRICING_TABLE["claude-opus-5-6"]).toEqual({
+      input: 4,
+      output: 20,
+      cacheRead: 0.2,
+      cacheCreate: 5,
+    });
+    expect(DEFAULT_PRICING_TABLE["claude-sonnet-5-6"]).toEqual({
+      input: 2,
+      output: 10,
+      cacheRead: 0.1,
+      cacheCreate: 2.5,
     });
   });
 });

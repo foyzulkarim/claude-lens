@@ -27,9 +27,9 @@ function rate(input: number, output: number, cacheRead: number): ModelRate {
 
 /**
  * Anthropic first-party list prices, $ per 1,000,000 tokens (#150).
- * Source: platform.claude.com pricing, as cached in the claude-api skill on
- * 2026-11-03. Cache reads are 0.025x input on Fable/Mythos 5.1+, 0.05x on
- * Opus 5.5 and Sonnet 5.5, and 0.1x elsewhere. Haiku 5.5 uses its
+ * Source: platform.claude.com/docs/en/about-claude/pricing, read on
+ * 2026-12-23. Cache reads are 0.025x input on Fable/Mythos 5.1+, 0.05x on
+ * Opus 5.5+ and Sonnet 5.5+, and 0.1x elsewhere. Haiku 5.5 uses its
  * <=100K-token prompt rate card; longer prompts cost 5x and are understated.
  * Fast mode is not visible in transcripts and prices at the standard rate.
  */
@@ -40,11 +40,13 @@ const DEFAULT_RATES: Record<(typeof DEFAULT_MODEL_KEYS)[number], ModelRate> = {
   "claude-mythos-5-2": rate(8, 40, 0.2),
   "claude-mythos-5-1": rate(10, 50, 0.25),
   "claude-mythos-5": rate(10, 50, 1),
+  "claude-opus-5-6": rate(4, 20, 0.2),
   "claude-opus-5-5": rate(4, 20, 0.2),
   "claude-opus-5": rate(5, 25, 0.5),
   "claude-opus-4-8": rate(5, 25, 0.5),
   "claude-opus-4-7": rate(5, 25, 0.5),
   "claude-opus-4-6": rate(5, 25, 0.5),
+  "claude-sonnet-5-6": rate(2, 10, 0.1),
   "claude-sonnet-5-5": rate(2, 10, 0.1),
   "claude-sonnet-5": rate(2, 10, 0.2),
   "claude-sonnet-4-6": rate(3, 15, 0.3),
@@ -56,7 +58,7 @@ const DEFAULT_RATES: Record<(typeof DEFAULT_MODEL_KEYS)[number], ModelRate> = {
  * The Opus model key — the counterfactual assumption in
  * `routingSavingsComputed`. The newest Opus in the defaults (#150 OQ3).
  */
-export const OPUS_MODEL_KEY = "claude-opus-5-5";
+export const OPUS_MODEL_KEY = "claude-opus-5-6";
 
 export const DEFAULT_PRICING_TABLE: PricingTable = Object.fromEntries(
   DEFAULT_MODEL_KEYS.map((model) => [model, DEFAULT_RATES[model]]),
