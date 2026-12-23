@@ -877,6 +877,8 @@ function computeSessionNets(
   // scoped). Sum per session.
   const sessionBust = new Map<string, number | null>();
   for (const event of events) {
+    // An initial cache write is already in the call cost, not a bust.
+    if (event.baseCause === "first-call") continue;
     if (event.bustLossComputed === null) {
       if (!sessionBust.has(event.sessionId)) sessionBust.set(event.sessionId, null);
       continue;
