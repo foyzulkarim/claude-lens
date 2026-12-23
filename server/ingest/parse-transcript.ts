@@ -315,7 +315,7 @@ export function parseTranscriptLine(
     return parseUserLine(parsed, toolNameByToolUseId);
   }
 
-  if (parsed.type === "system/compact_boundary") {
+  if (parsed.type === "system" && parsed.subtype === "compact_boundary") {
     return parseCompactBoundaryLine(parsed);
   }
 
