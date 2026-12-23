@@ -139,6 +139,35 @@ describe("analyzeCacheLab — full-history classification before filtering", () 
 });
 
 describe("analyzeCacheLab — economics + nullability", () => {
+  it("does not charge first-call writes again as busts in session and total net", () => {
+    const calls = [
+      call({
+        uuid: "write",
+        messageId: "write",
+        usage: { ...call().usage, cacheCreateTokens: 50_000, cacheCreate5m: 50_000 },
+      }),
+      call({
+        uuid: "read",
+        messageId: "read",
+        timestamp: "2026-06-10T10:00:01.000Z",
+        usage: { ...call().usage, cacheReadTokens: 30_000 },
+      }),
+    ];
+    // The warm read saves 0.108; the write costs the same in both totals.
+    // The old net subtracts another 0.23, turning this session negative.
+    const pricing = { "claude-sonnet-5": { input: 4, output: 20, cacheRead: 0.4, cacheCreate: 5 } };
+    const result = analyzeCacheLab({ calls, turns: [], sessions: [], pricing }, baseQuery());
+
+    expect(result.gallery.items.find((event) => event.callId === "write")?.baseCause).toBe(
+      "first-call",
+    );
+    expect(result.economics.cacheSavings).toBeCloseTo(0.108, 10);
+    expect(result.economics.bustLoss).toBe(0);
+    expect(result.economics.bustCount).toBe(0);
+    expect(result.economics.netBenefit).toBeCloseTo(0.108, 10);
+    expect(result.economics.netNegativeSessionCount).toBe(0);
+  });
+
   it("computes a reconciled cache-economic ledger without double counting", () => {
     // 2 calls, fully priced: 1 normal (savings) + 1 bust (loss).
     // Net = savings - bust loss.
@@ -173,7 +202,10 @@ describe("analyzeCacheLab — economics + nullability", () => {
     expect(result.economics.bustLoss).toBeCloseTo(expectedBust, 5);
     expect(result.economics.bustCount).toBe(1);
     expect(result.economics.pricingComplete).toBe(true);
-    expect(result.economics.netBenefit).toBeLessThan(result.economics.cacheSavings ?? 0);
+    expect(result.economics.netBenefit).toBeCloseTo(
+      (result.economics.cacheSavings ?? Number.NaN) - expectedBust,
+      10,
+    );
   });
 
   it("keeps tokens available when pricing is incomplete (unpriced model)", () => {
