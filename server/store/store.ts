@@ -9,6 +9,7 @@ import type {
   CacheScorecardCore,
   CacheScorecardCoreWithMeta,
 } from "../../shared/scorecard-contract.js";
+import { normalizeModelId, PSEUDO_MODEL_IDS } from "../../shared/pricing-contract.js";
 import type { SearchIndexResponse } from "../../shared/search-index-contract.js";
 import type { ScanRootConfig } from "../../shared/settings-contract.js";
 import type { ApiCall, CompactionRecord, Session, Turn } from "../../shared/types.js";
@@ -19,7 +20,7 @@ import type {
   PromptTextRecord,
   ToolResultBytesRecord,
 } from "../ingest/parse-transcript.js";
-import type { PricingTable } from "../metrics/measures.js";
+import { lookupRate, type PricingTable } from "../metrics/measures.js";
 import type { PipelineStats } from "../pipeline-stats.js";
 import { computeScorecard } from "../scorecard/engine.js";
 import { buildSearchSnapshot } from "./build-search-snapshot.js";
@@ -229,6 +230,17 @@ export class Store {
 
   getPricer(): Pricer | undefined {
     return this.pricer;
+  }
+
+  /**
+   * Distinct normalized model ids across every session's calls, sorted,
+   * pseudo-models excluded (#150 A5). A model-string pass over calls with
+   * no recompute — cheaper than `getHealthSnapshot()`. Computed on request.
+   */
+  getModelsSeen(): string[] {
+    const seen = new Set<string>();
+    for (const state of this.sessions.values()) addModelsSeen(seen, state.calls);
+    return [...seen].sort();
   }
 
   /**
@@ -590,7 +602,8 @@ export class Store {
     // (§2 parse-errors-by-file) per-session malformed → per-file entry
     // (filePath derived from sessionRoot + `${sessionId}.jsonl`).
     const malformedByFile = new Map<string, number>();
-    // (§1 pricing coverage) distinct `ApiCall.model` across the fleet.
+    // (§1 pricing coverage) distinct normalized `ApiCall.model` across the
+    // fleet, pseudo-models excluded (#150).
     const modelsSeen = new Set<string>();
     // (§2 sidecar coverage + §3 reconciliation) counters derived from
     // the per-session `Session` rollup; a stale session is recomputed
@@ -631,9 +644,7 @@ export class Store {
             (malformedByFile.get(filePath) ?? 0) + state.malformedCount,
           );
         }
-        for (const call of state.calls) {
-          if (call.model) modelsSeen.add(call.model);
-        }
+        addModelsSeen(modelsSeen, state.calls);
         costComputedTotal += session.costComputed;
         if (session.costObserved !== undefined) {
           costObservedTotal += session.costObserved;
@@ -674,7 +685,7 @@ export class Store {
     // from narrowing `this.pricing` inside the closure.
     const pricing = this.pricing;
     const unpricedModels = pricing
-      ? modelsSeenSorted.filter((m) => !(m in pricing))
+      ? modelsSeenSorted.filter((m) => !lookupRate(pricing, m))
       : modelsSeenSorted.slice();
 
     const stats = options?.pipelineStats?.(transcriptsParsed);
@@ -1063,5 +1074,13 @@ export class Store {
 
   stop(): void {
     this.invalidator.stop();
+  }
+}
+
+/** Adds each call's normalized model id to `seen`, skipping empty ids and pseudo-models (#150). */
+function addModelsSeen(seen: Set<string>, calls: readonly ApiCall[]): void {
+  for (const call of calls) {
+    if (!call.model || PSEUDO_MODEL_IDS.includes(call.model)) continue;
+    seen.add(normalizeModelId(call.model));
   }
 }

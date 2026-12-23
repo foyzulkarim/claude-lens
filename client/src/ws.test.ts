@@ -43,7 +43,9 @@ describe("invalidateForMessage", () => {
     expect(spy).toHaveBeenCalledWith({ queryKey: ["metrics"] });
     expect(spy).toHaveBeenCalledWith({ queryKey: ["sessions"] });
     expect(spy).toHaveBeenCalledWith({ queryKey: ["health"] });
-    expect(spy).toHaveBeenCalledTimes(3);
+    // #150: the unpriced-model banner's pricing query.
+    expect(spy).toHaveBeenCalledWith({ queryKey: ["pricing"] });
+    expect(spy).toHaveBeenCalledTimes(4);
   });
 
   it("invalidates the sessions prefix on session-added", () => {
@@ -71,8 +73,10 @@ describe("invalidateForMessage", () => {
     // ARCH-124, T7/R9 — matches both the session's own Scorecard section
     // (`qk.scorecard(id)`) and the fleet-wide Dashboard Biggest Lever
     // card (`qk.biggestLever(...)`), which share the `["scorecard"]` prefix.
-    expect(spy).toHaveBeenNthCalledWith(7, { queryKey: ["scorecard"] });
-    expect(spy).toHaveBeenCalledTimes(7);
+    // #150: the unpriced-model banner's pricing query.
+    expect(spy).toHaveBeenNthCalledWith(7, { queryKey: ["pricing"] });
+    expect(spy).toHaveBeenNthCalledWith(8, { queryKey: ["scorecard"] });
+    expect(spy).toHaveBeenCalledTimes(8);
   });
 
   it("invalidates the gates prefix on session-updated so Report Card + failure feed refetch", () => {
@@ -217,7 +221,8 @@ describe("connectWs", () => {
     expect(spy).toHaveBeenCalledWith({ queryKey: ["metrics"] });
     expect(spy).toHaveBeenCalledWith({ queryKey: ["sessions"] });
     expect(spy).toHaveBeenCalledWith({ queryKey: ["health"] });
-    expect(spy).toHaveBeenCalledTimes(3);
+    expect(spy).toHaveBeenCalledWith({ queryKey: ["pricing"] });
+    expect(spy).toHaveBeenCalledTimes(4);
   });
 
   it("coalesces multiple session-updated messages within one window into a single metrics/sessions invalidation, keeping each session's own detail invalidation", () => {
@@ -266,8 +271,14 @@ describe("connectWs", () => {
       ([arg]) => JSON.stringify(arg) === JSON.stringify({ queryKey: ["scorecard"] }),
     );
     expect(scorecardCalls).toHaveLength(1);
-    // 1 metrics + 1 sessions + 1 gates + 1 health + 1 scorecard + 3 session detail + 3 turn-inspector = 11.
-    expect(spy).toHaveBeenCalledTimes(11);
+    // #150: the pricing prefix also collapses across sessions.
+    const pricingCalls = spy.mock.calls.filter(
+      ([arg]) => JSON.stringify(arg) === JSON.stringify({ queryKey: ["pricing"] }),
+    );
+    expect(pricingCalls).toHaveLength(1);
+    // 1 metrics + 1 sessions + 1 gates + 1 health + 1 pricing + 1 scorecard
+    // + 3 session detail + 3 turn-inspector = 12.
+    expect(spy).toHaveBeenCalledTimes(12);
   });
 
   it("includes a message that arrives mid-window (after the timer is scheduled but before it fires)", () => {
@@ -325,7 +336,9 @@ describe("connectWs", () => {
     // session-updated (session-added doesn't emit it), but still lands
     // as a single entry in the collapsed set.
     expect(spy).toHaveBeenCalledWith({ queryKey: ["scorecard"] });
-    expect(spy).toHaveBeenCalledTimes(7);
+    // #150: pricing is shared by both messages and collapses to one entry.
+    expect(spy).toHaveBeenCalledWith({ queryKey: ["pricing"] });
+    expect(spy).toHaveBeenCalledTimes(8);
   });
 
   it("does not apply pending batched invalidations after dispose", () => {

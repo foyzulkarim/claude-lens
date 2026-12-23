@@ -37,7 +37,7 @@ import { CACHE_LAB_LIMITS } from "../../shared/cache-lab-contract.js";
 import type { Dimension, Grain } from "../../shared/metrics-contract.js";
 import type { ApiCall, Session, Turn } from "../../shared/types.js";
 import { bucketStart, enumerateBuckets } from "../metrics/grain.js";
-import type { PricingTable } from "../metrics/measures.js";
+import { lookupRate, type PricingTable } from "../metrics/measures.js";
 import { attributeCacheMiss, classifyCacheWrite, partitionCacheStreams } from "./classifier.js";
 
 /**
@@ -214,7 +214,7 @@ function streamKeyOf(call: ApiCall): string {
  * `pricingComplete` would otherwise be misleading.
  */
 function bustLossFor(classified: ClassifiedCacheWrite, pricing: PricingTable): number | null {
-  const rate = pricing[classified.model];
+  const rate = lookupRate(pricing, classified.model);
   if (!rate) return null;
   const delta = Math.max(rate.cacheCreate - rate.cacheRead, 0);
   return (classified.cacheCreateTokens * delta) / 1_000_000;
@@ -226,7 +226,7 @@ function bustLossFor(classified: ClassifiedCacheWrite, pricing: PricingTable): n
  * `/api/metrics` about a per-token rate.
  */
 function actualCostFor(call: ApiCall, pricing: PricingTable): number | null {
-  const rate = pricing[call.model];
+  const rate = lookupRate(pricing, call.model);
   if (!rate) return null;
   const { inputTokens, outputTokens, cacheReadTokens, cacheCreateTokens } = call.usage;
   return (
@@ -246,7 +246,7 @@ function actualCostFor(call: ApiCall, pricing: PricingTable): number | null {
  * token category) only needs to land in measures.ts.
  */
 function uncachedCostFor(call: ApiCall, pricing: PricingTable): number | null {
-  const rate = pricing[call.model];
+  const rate = lookupRate(pricing, call.model);
   if (!rate) return null;
   const { inputTokens, outputTokens, cacheReadTokens, cacheCreateTokens } = call.usage;
   return (
@@ -841,7 +841,7 @@ function emptyAnalysis(grain: Grain): CacheLabAnalysis {
 
 function computePricingComplete(calls: ApiCall[], pricing: PricingTable): boolean {
   for (const call of calls) {
-    if (!pricing[call.model]) return false;
+    if (!lookupRate(pricing, call.model)) return false;
   }
   return true;
 }

@@ -30,8 +30,6 @@ export function registerSessionDetailRoute(
   store: Store,
   options: RegisterSessionDetailRouteOptions = {},
 ): void {
-  const pricer = options.pricer;
-
   app.get<{ Params: { id: string } }>("/api/sessions/:id", async (request, reply) => {
     const sessionId = request.params.id;
     // ID is only ever used as a Map key — never interpolated into a
@@ -47,6 +45,9 @@ export function registerSessionDetailRoute(
     // this is computed against a snapshot on every request rather than baked
     // into the Store at derive time.
     const config = await readConfig(options.configPath);
+    // Live pricer per request (#150 A7), so a Settings save reaches this
+    // page without a restart.
+    const pricer = store.getPricer() ?? options.pricer;
     const runtime: RuntimeMetadata = {
       pricer,
       contextResolver: options.contextResolver,

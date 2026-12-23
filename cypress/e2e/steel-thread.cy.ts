@@ -2,7 +2,8 @@ const FIXTURE_RANGE = "?from=2026-07-01T00%3A00%3A00.000Z&to=2026-08-01T00%3A00%
 const RESTORED_FIXTURE_RANGE = "?from=2026-07-01&to=2026-08-01";
 const TRANSCRIPT_PATH =
   "projects/-Users-demo-project-alpha/11111111-1111-4111-8111-111111111111.jsonl";
-const EXPECTED_APPEND_COST = 5;
+// 1,000,000 claude-sonnet-5 input tokens at the shipped $2/MTok default (#150).
+const EXPECTED_APPEND_COST = 2;
 const DISPLAY_ROUNDING_TOLERANCE = 0.005;
 
 // "ResizeObserver loop completed with undelivered notifications" is a

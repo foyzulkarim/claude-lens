@@ -841,8 +841,6 @@ export function registerSessionsRoute(
   store: Store,
   options: RegisterSessionsRouteOptions = {},
 ): void {
-  const pricer = options.pricer;
-
   app.get("/api/sessions", async (request, reply) => {
     const query = request.query as Record<string, unknown>;
 
@@ -877,6 +875,9 @@ export function registerSessionsRoute(
       reply.code(400);
       return { error: parsed };
     }
+    // Live pricer per request (#150 A7); `options.pricer` is the fallback
+    // for tests whose Store has no pricing.
+    const pricer = store.getPricer() ?? options.pricer;
     return handleSummaryRequest(store, parsed, reply, pricer, options.gatesCache);
   });
 

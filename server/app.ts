@@ -15,6 +15,7 @@ import { registerExportRoute } from "./routes/export.js";
 import { registerGatesRoute } from "./routes/gates.js";
 import { registerHealthRoute } from "./routes/health.js";
 import { registerMetricsRoute } from "./routes/metrics.js";
+import { registerPricingRoute } from "./routes/pricing.js";
 import { registerScorecardRoutes } from "./routes/scorecard.js";
 import { registerSearchRoute } from "./routes/search.js";
 import { registerSessionDetailRoute } from "./routes/session-detail.js";
@@ -280,6 +281,10 @@ export function buildApp({
   });
 
   registerCacheLabRoute(app, store, metadata?.pricing ? { pricing: metadata.pricing } : undefined);
+
+  // GET /api/pricing (#150) — effective pricing rows + observed unpriced
+  // models, for the Settings editor and the app-wide unpriced banner.
+  registerPricingRoute(app, store, metadata?.pricing ? { pricing: metadata.pricing } : undefined);
 
   registerCaptureAssetsRoute(app, { captureDir });
 
