@@ -1,0 +1,55 @@
+{
+  "arch": "specs/architecture/ARCH-155-use-builtin-cost-data.md",
+  "run": {
+    "id": "r1",
+    "seq": 1,
+    "approval_commit": "b16bf3de8460839078054382e2f0a99c83b038be",
+    "plan_hash": "f94fe618bcf8",
+    "base_ref": "origin/main",
+    "base_commit": "e7869aa15d5603e3e39c5e259e0ee81412c055d3"
+  },
+  "attempt_seq": 0,
+  "attempt": null,
+  "queue": [
+    "T1",
+    "T2",
+    "T3",
+    "T4",
+    "T5",
+    "T6",
+    "T7"
+  ],
+  "failed": {},
+  "count": {},
+  "task_base": {},
+  "counters": {
+    "repair_rounds": {},
+    "gate_failures": 0,
+    "review_fix_rounds": 0,
+    "env_retries": 0
+  },
+  "gate": {
+    "commit": null,
+    "runs": 0,
+    "suite_failed": false
+  },
+  "review": {
+    "commit": null,
+    "report": null,
+    "open": [],
+    "unusable": false
+  },
+  "done_at": {},
+  "verdict": null,
+  "reason": null,
+  "verdict_gate": false,
+  "final": false,
+  "next": {
+    "station": "A",
+    "kind": "task",
+    "tasks": [
+      "T1"
+    ],
+    "note": ""
+  }
+}
