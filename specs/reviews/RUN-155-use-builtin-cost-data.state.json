@@ -1,0 +1,81 @@
+{
+  "arch": "specs/architecture/ARCH-155-use-builtin-cost-data.md",
+  "run": {
+    "id": "r1",
+    "seq": 1,
+    "approval_commit": "b16bf3de8460839078054382e2f0a99c83b038be",
+    "plan_hash": "f94fe618bcf8",
+    "base_ref": "origin/main",
+    "base_commit": "e7869aa15d5603e3e39c5e259e0ee81412c055d3"
+  },
+  "attempt_seq": 18,
+  "attempt": {
+    "id": "a-0018",
+    "station": "C",
+    "kind": "",
+    "tasks": [],
+    "start_commit": "1a3a3dcfc6b74283956810767858b3f730fd802a",
+    "state": "completed"
+  },
+  "queue": [],
+  "failed": {},
+  "count": {},
+  "task_base": {
+    "T1": "a7b111860be28bd94a47069af8ff740dcfdb36eb",
+    "T2": "870e549fe41689df5bf38309445e777cbed1d5db",
+    "T3": "10b67ebfbaf0edaf0c2417114da32da35cf30987",
+    "T4": "cab98fd040d386be9d5fced076dbe486c545dcfe",
+    "T5": "283f58932ee85f0c1931cef4cd4eb089933796b4",
+    "T6": "f0073c7e13b19f9065693771e56ef421af4da279",
+    "T7": "c45ed3700baa8cae5b7c2011ce1f1cd134fc474c"
+  },
+  "counters": {
+    "repair_rounds": {},
+    "gate_failures": 0,
+    "review_fix_rounds": 1,
+    "env_retries": 0
+  },
+  "gate": {
+    "commit": "bc5ac8a0a22ddaef0318e2f890dfb3b103315510",
+    "runs": 2,
+    "suite_failed": false
+  },
+  "review": {
+    "commit": "ecf3be22d5ecca704a7b76ec49f3b1bd0e2d6a68",
+    "report": "specs/reviews/CODE-REVIEW-PIPELINE-155-use-builtin-cost-data-2026-12-24-1638.md",
+    "reports": [
+      "specs/reviews/CODE-REVIEW-PIPELINE-155-use-builtin-cost-data-2026-12-24-1612.md",
+      "specs/reviews/CODE-REVIEW-PIPELINE-155-use-builtin-cost-data-2026-12-24-1638.md"
+    ],
+    "open": [],
+    "unusable": false
+  },
+  "done_at": {
+    "T1": "a7b111860be28bd94a47069af8ff740dcfdb36eb",
+    "T2": "870e549fe41689df5bf38309445e777cbed1d5db",
+    "T3": "10b67ebfbaf0edaf0c2417114da32da35cf30987",
+    "T4": "cab98fd040d386be9d5fced076dbe486c545dcfe",
+    "T5": "283f58932ee85f0c1931cef4cd4eb089933796b4",
+    "T6": "f0073c7e13b19f9065693771e56ef421af4da279",
+    "T7": "c45ed3700baa8cae5b7c2011ce1f1cd134fc474c"
+  },
+  "verdict": "PASS",
+  "reason": "the gate passed for HEAD, and the review has nothing to fix",
+  "verdict_gate": true,
+  "final": true,
+  "next": {
+    "station": "none",
+    "kind": "",
+    "tasks": [],
+    "note": ""
+  },
+  "protected_at": [
+    "10b67ebfbaf0edaf0c2417114da32da35cf30987",
+    "283f58932ee85f0c1931cef4cd4eb089933796b4",
+    "870e549fe41689df5bf38309445e777cbed1d5db",
+    "a7b111860be28bd94a47069af8ff740dcfdb36eb",
+    "c45ed3700baa8cae5b7c2011ce1f1cd134fc474c",
+    "cab98fd040d386be9d5fced076dbe486c545dcfe",
+    "f0073c7e13b19f9065693771e56ef421af4da279"
+  ]
+}

@@ -11,8 +11,8 @@
  *     attribution, classifier trace, and per-event economics.
  *   §API Contracts — analyzeCacheLab is the single entry point; the
  *     HTTP route does nothing but validate, snapshot, and delegate.
- *   §Decision A5 — bust loss = cacheCreateTokens ×
- *     max(cacheCreateRate - cacheReadRate, 0) / 1_000_000.
+ *   §Decision A5 — bust loss = for each write duration, tokens ×
+ *     max(write price - cacheRead price, 0) / 1_000_000 (#155).
  *   §Decision A6 — classify complete logical streams before applying
  *     range/categorical filters so a call's previous-call context is
  *     never lost to a request boundary.
@@ -37,7 +37,14 @@ import { CACHE_LAB_LIMITS } from "../../shared/cache-lab-contract.js";
 import type { Dimension, Grain } from "../../shared/metrics-contract.js";
 import type { ApiCall, Session, Turn } from "../../shared/types.js";
 import { bucketStart, enumerateBuckets } from "../metrics/grain.js";
-import { lookupRate, type PricingTable } from "../metrics/measures.js";
+import {
+  lookupRate,
+  type PricingTable,
+  priceCall,
+  rewriteLoss,
+  uncachedPrice,
+} from "../metrics/measures.js";
+import { splitCacheWrite } from "../store/token-usage.js";
 import { attributeCacheMiss, classifyCacheWrite, partitionCacheStreams } from "./classifier.js";
 
 /**
@@ -161,7 +168,7 @@ function callMatchesFilters(call: ApiCall, filters: CacheLabQuery["filters"]): b
  * output but contribute to the trace (their cacheRead tokens feed the
  * compaction ratio of later spikes).
  */
-function classifyStream(stream: ApiCall[]): ClassifiedCacheWrite[] {
+function classifyStream(stream: ApiCall[], pricing: PricingTable): ClassifiedCacheWrite[] {
   const out: ClassifiedCacheWrite[] = [];
   for (let i = 0; i < stream.length; i++) {
     const current = stream[i];
@@ -183,7 +190,8 @@ function classifyStream(stream: ApiCall[]): ClassifiedCacheWrite[] {
       baseCause: classified.baseCause,
       attribution,
       trace: classified.trace,
-      bustLossComputed: null, // filled in after pricing + bust accounting
+      // Priced here because only the call has the write durations (#155).
+      bustLossComputed: bustLossFor(current, pricing),
       sessionNetComputed: null,
       sessionNetNegative: null,
     });
@@ -206,55 +214,29 @@ function streamKeyOf(call: ApiCall): string {
 // ---------------------------------------------------------------------------
 
 /**
- * Bust-loss dollar estimate for one classified event:
- *   cacheCreateTokens × max(cacheCreateRate - cacheReadRate, 0) / 1_000_000
+ * Bust-loss dollar estimate for the cache write of one call: for each
+ * duration, tokens × max(write price - cache-read price, 0) / 1_000_000
+ * (`measures.rewriteLoss`, #155 A3).
  *
  * The conservative delta from a stable-cache read to a full rewrite.
- * Returns null when the scoped model isn't priced — a partial
+ * Returns null when the model isn't priced — a partial
  * `pricingComplete` would otherwise be misleading.
  */
-function bustLossFor(classified: ClassifiedCacheWrite, pricing: PricingTable): number | null {
-  const rate = lookupRate(pricing, classified.model);
+function bustLossFor(call: ApiCall, pricing: PricingTable): number | null {
+  const rate = lookupRate(pricing, call.model);
   if (!rate) return null;
-  const delta = Math.max(rate.cacheCreate - rate.cacheRead, 0);
-  return (classified.cacheCreateTokens * delta) / 1_000_000;
+  return rewriteLoss(splitCacheWrite(call.usage), rate);
 }
 
 /**
- * Actual cost of one call at its model's pricing. Uses `priceUsage`'s
- * single-source formula so Cache Lab never disagrees with the Store or
- * `/api/metrics` about a per-token rate.
+ * Actual cost of one call, from `measures.priceCall`, so Cache Lab never
+ * disagrees with the Store or `/api/metrics` about a price. `priceCall`
+ * returns 0 for a model with no price; Cache Lab must show that as
+ * unavailable, so this returns null first (#155 A2).
  */
 function actualCostFor(call: ApiCall, pricing: PricingTable): number | null {
-  const rate = lookupRate(pricing, call.model);
-  if (!rate) return null;
-  const { inputTokens, outputTokens, cacheReadTokens, cacheCreateTokens } = call.usage;
-  return (
-    (inputTokens * rate.input +
-      outputTokens * rate.output +
-      cacheReadTokens * rate.cacheRead +
-      cacheCreateTokens * rate.cacheCreate) /
-    1_000_000
-  );
-}
-
-/**
- * Counterfactual: what the call would have cost if every cache read
- * had been priced at the input rate instead. Mirrors
- * `measures.uncachedPrice` — duplicated here so Cache Lab can stay
- * Store-independent in tests and so a future pricing tweak (e.g. a new
- * token category) only needs to land in measures.ts.
- */
-function uncachedCostFor(call: ApiCall, pricing: PricingTable): number | null {
-  const rate = lookupRate(pricing, call.model);
-  if (!rate) return null;
-  const { inputTokens, outputTokens, cacheReadTokens, cacheCreateTokens } = call.usage;
-  return (
-    ((inputTokens + cacheReadTokens) * rate.input +
-      outputTokens * rate.output +
-      cacheCreateTokens * rate.cacheCreate) /
-    1_000_000
-  );
+  if (!lookupRate(pricing, call.model)) return null;
+  return priceCall(call, pricing);
 }
 
 // ---------------------------------------------------------------------------
@@ -689,7 +671,7 @@ export function analyzeCacheLab(input: AnalysisInput, query: CacheLabQuery): Cac
   // 2. Classify every stream in full; collect every classified event.
   const allEvents: ClassifiedCacheWrite[] = [];
   for (const stream of streams.values()) {
-    allEvents.push(...classifyStream(stream));
+    allEvents.push(...classifyStream(stream, input.pricing));
   }
 
   const callsById = new Map<string, ApiCall>();
@@ -720,14 +702,11 @@ export function analyzeCacheLab(input: AnalysisInput, query: CacheLabQuery): Cac
     }
   }
 
-  // 5. Compute per-event bust loss + per-session net cache benefit.
+  // 5. Compute per-session net cache benefit.
   //    Pricing completeness is bucketed: any unpriced model in the
   //    scoped set collapses dollar fields to null while token panels
   //    stay populated.
   const pricingComplete = computePricingComplete(scopedCalls, input.pricing);
-  for (const event of filteredEvents) {
-    event.bustLossComputed = bustLossFor(event, input.pricing);
-  }
   // Session-level net = (sum of savings for sessions in scope) - (sum
   // of bust loss for sessions in scope). Computed per session below,
   // then projected back onto each event.
@@ -863,7 +842,7 @@ function computeSessionNets(
   const sessionSavings = new Map<string, number | null>();
   for (const call of inRange) {
     const actual = actualCostFor(call, pricing);
-    const uncached = uncachedCostFor(call, pricing);
+    const uncached = uncachedPrice(call, pricing);
     if (actual === null || uncached === null) {
       if (!sessionSavings.has(call.sessionId)) sessionSavings.set(call.sessionId, null);
       continue;
@@ -945,7 +924,7 @@ function computeEconomics(
   let uncachedCost = 0;
   for (const call of scopedCalls) {
     const actual = actualCostFor(call, pricing);
-    const uncached = uncachedCostFor(call, pricing);
+    const uncached = uncachedPrice(call, pricing);
     if (actual !== null) actualCost += actual;
     if (uncached !== null) uncachedCost += uncached;
   }

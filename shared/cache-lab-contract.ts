@@ -173,9 +173,10 @@ export interface ClassifiedCacheWrite {
   baseCause: CacheWriteCause;
   attribution: CacheMissAttribution;
   trace: ClassifierTrace;
-  // Bust-loss dollar estimate for THIS specific event (cacheCreateTokens
-  // × max(cacheCreateRate - cacheReadRate, 0) / 1_000_000). Null when
-  // any scoped model needed for the bust's pricing is unpriced.
+  // Bust-loss dollar estimate for THIS specific event: for each write
+  // duration, tokens × max(write price - cacheRead price, 0) / 1_000_000.
+  // The 5-minute write price is `cacheCreate`; the 1-hour one is 2× `input`
+  // (#155). Null when the model needed for the bust's pricing is unpriced.
   bustLossComputed: number | null;
   // Session-level net cache benefit (cache savings - bust loss) at the
   // time of this event, scoped to the same range/filters as the request.

@@ -2,6 +2,8 @@ import type { FastifyInstance } from "fastify";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ApiCall } from "../../shared/types.js";
 import { buildApp } from "../app.js";
+import { parseTranscriptLines } from "../ingest/parse-transcript.js";
+import { FIXTURE_SESSION_ID, WRITE_1H_LINES } from "../ingest/transcript-lines.fixtures.js";
 import { DEFAULT_PRICING_TABLE } from "../metrics/measures.js";
 import { Store } from "../store/store.js";
 
@@ -93,6 +95,22 @@ describe("POST /api/cache-lab", () => {
       gallery: expect.objectContaining({ total: 1, truncated: false }),
       contextGrowth: expect.objectContaining({ basis: "token-estimated" }),
     });
+  });
+
+  it("prices a 1-hour cache write at 2x input in the actual cost (#155)", async () => {
+    store.applyRecords(FIXTURE_SESSION_ID, parseTranscriptLines(WRITE_1H_LINES, new Set()));
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/cache-lab",
+      payload: {
+        range: { from: "2026-07-14T00:00:00.000Z", to: "2026-07-14T23:59:59.999Z" },
+        grain: "day",
+      },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().economics.actualCost).toBeCloseTo(8, 6);
   });
 
   it("400s on a non-object body", async () => {

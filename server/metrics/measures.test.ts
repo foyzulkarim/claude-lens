@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ApiCall, Session, Turn } from "../../shared/types.js";
+import { parseTranscriptLines } from "../ingest/parse-transcript.js";
+import { assistantUsageLine } from "../ingest/transcript-lines.fixtures.js";
 import {
   computeMeasure,
   DEFAULT_PRICING_TABLE,
@@ -9,6 +11,8 @@ import {
   type ModelRate,
   OPUS_MODEL_KEY,
   type PricingTable,
+  priceCall,
+  rewriteLoss,
   uncachedPrice,
 } from "./measures.js";
 
@@ -89,6 +93,26 @@ function session(overrides: Partial<Session> = {}): Session {
     cacheHitPct: 0,
     ...overrides,
   };
+}
+
+/** The `usage` fields of a transcript line, as Claude Code writes them (#155). */
+interface CacheWriteUsageLine {
+  cache_creation_input_tokens: number;
+  cache_read_input_tokens?: number;
+  cache_creation?: {
+    ephemeral_5m_input_tokens?: number;
+    ephemeral_1h_input_tokens?: number | string;
+  };
+}
+
+/** Parses one synthetic assistant line, so the test covers the transcript-to-price path. */
+function parsedCall(usage: CacheWriteUsageLine, model = "claude-opus-5-5"): ApiCall {
+  const line = assistantUsageLine({
+    id: "msg_w",
+    model,
+    usage: { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, ...usage },
+  });
+  return force(parseTranscriptLines([line], new Set()).calls[0], "the line gave no call");
 }
 
 const EMPTY_SCOPE: MeasureScope = { calls: [], turns: [], sessions: [] };
@@ -274,6 +298,81 @@ describe("computeMeasure — cost measures", () => {
       cacheRead: 0.1,
       cacheCreate: 2.5,
     });
+  });
+});
+
+describe("priceCall — cache write durations (#155)", () => {
+  it("prices a 1-hour write at 2x input", () => {
+    const parsed = parsedCall({
+      cache_creation_input_tokens: 1_000_000,
+      cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 1_000_000 },
+    });
+    expect(priceCall(parsed, DEFAULT_PRICING_TABLE)).toBeCloseTo(8, 6);
+  });
+
+  // An omitted duration is absent from the transcript line.
+  const cases: { name: string; total: number; m5?: number; h1?: number | string; cost: number }[] =
+    [
+      { name: "5-minute write", total: 1_000_000, m5: 1_000_000, h1: 0, cost: 5 },
+      { name: "mixed write", total: 1_000_000, m5: 400_000, h1: 600_000, cost: 6.8 },
+      { name: "durations below the total", total: 1_000_000, m5: 0, h1: 600_000, cost: 6.8 },
+      { name: "1-hour count above the total", total: 1_000_000, m5: 0, h1: 1_500_000, cost: 8 },
+      { name: "negative 1-hour count", total: 1_000_000, m5: 0, h1: -500_000, cost: 5 },
+      { name: "no 5-minute count", total: 1_000_000, h1: 600_000, cost: 6.8 },
+      { name: "total of 0", total: 0, h1: 600_000, cost: 0 },
+      { name: "durations above the total", total: 1_000_000, m5: 800_000, h1: 600_000, cost: 6.8 },
+      { name: "1-hour count as text", total: 1_000_000, h1: "600000", cost: 5 },
+      { name: "no 1-hour count", total: 1_000_000, m5: 400_000, cost: 5 },
+      { name: "1-hour count with a fraction", total: 1_000_000, h1: 600_000.5, cost: 6.8000015 },
+    ];
+  it.each(cases)("prices a write by its durations: $name", ({ total, m5, h1, cost }) => {
+    const parsed = parsedCall({
+      cache_creation_input_tokens: total,
+      cache_creation: { ephemeral_5m_input_tokens: m5, ephemeral_1h_input_tokens: h1 },
+    });
+    expect(priceCall(parsed, DEFAULT_PRICING_TABLE)).toBeCloseTo(cost, 7);
+  });
+
+  it("prices a write with no separate durations at the 5-minute price", () => {
+    const parsed = parsedCall({ cache_creation_input_tokens: 1_000_000 });
+    expect(priceCall(parsed, DEFAULT_PRICING_TABLE)).toBeCloseTo(5, 6);
+  });
+
+  describe("with a custom price", () => {
+    const pricing = effectivePricing(DEFAULT_PRICING_TABLE, {
+      "claude-opus-5-5": { input: 3, output: 15, cacheRead: 0.3, cacheCreate: 1 },
+    });
+
+    it("calculates the 1-hour price from the custom input price", () => {
+      const parsed = parsedCall({
+        cache_creation_input_tokens: 1_000_000,
+        cache_creation: { ephemeral_1h_input_tokens: 1_000_000 },
+      });
+      expect(priceCall(parsed, pricing)).toBeCloseTo(6, 6);
+    });
+
+    it("uses the custom cache-write price for 5-minute writes only", () => {
+      const parsed = parsedCall({
+        cache_creation_input_tokens: 1_000_000,
+        cache_creation: { ephemeral_5m_input_tokens: 1_000_000 },
+      });
+      expect(priceCall(parsed, pricing)).toBeCloseTo(1, 6);
+    });
+  });
+});
+
+describe("rewriteLoss (#155 A3)", () => {
+  const opus = force(DEFAULT_PRICING_TABLE["claude-opus-5-5"], "Opus 5.5 has no default rate");
+
+  it("is the write price minus the cache-read price, for each duration", () => {
+    expect(rewriteLoss({ tokens5m: 1_000_000, tokens1h: 0 }, opus)).toBeCloseTo(4.8, 6);
+    expect(rewriteLoss({ tokens5m: 0, tokens1h: 1_000_000 }, opus)).toBeCloseTo(7.8, 6);
+  });
+
+  it("is limited to zero for each duration on its own", () => {
+    // Cache read (6) is above the 5-minute write (5) and below the 1-hour write (8).
+    const rate: ModelRate = { input: 4, output: 20, cacheRead: 6, cacheCreate: 5 };
+    expect(rewriteLoss({ tokens5m: 400_000, tokens1h: 600_000 }, rate)).toBeCloseTo(1.2, 6);
   });
 });
 
@@ -586,6 +685,20 @@ describe("computeMeasure — cacheSavingsComputed", () => {
     expect(computeMeasure("cacheSavingsComputed", scope, FLAT_PRICING)).toBeCloseTo(4.5, 10);
   });
 
+  it("does not include any part of the 1-hour write price (#155)", () => {
+    const parsed = parsedCall({
+      cache_read_input_tokens: 1_000_000,
+      cache_creation_input_tokens: 1_000_000,
+      cache_creation: { ephemeral_1h_input_tokens: 1_000_000 },
+    });
+    const scope: MeasureScope = { calls: [parsed], turns: [], sessions: [] };
+    // Only the 1M read tokens: 4 (input) - 0.2 (cache read).
+    expect(computeMeasure("cacheSavingsComputed", scope, DEFAULT_PRICING_TABLE)).toBeCloseTo(
+      3.8,
+      6,
+    );
+  });
+
   it("returns null when any call's model is unpriced", () => {
     const scope: MeasureScope = {
       calls: [
@@ -731,6 +844,22 @@ describe("computeMeasure — routingSavingsComputed", () => {
     // sum to the A8 invariant opusUncached - actual exactly, no double count.
     expect(routing).toBeCloseTo(opusUncached - currentUncached, 10);
     expect(cache + routing).toBeCloseTo(opusUncached - actual, 10);
+  });
+
+  it("prices a 1-hour write at 2x input on both sides of the comparison (#155)", () => {
+    const parsed = parsedCall(
+      {
+        cache_creation_input_tokens: 1_000_000,
+        cache_creation: { ephemeral_1h_input_tokens: 1_000_000 },
+      },
+      "claude-sonnet-5-6",
+    );
+    const scope: MeasureScope = { calls: [parsed], turns: [], sessions: [] };
+    // All-Opus 1M x $8, minus own model 1M x $4.
+    expect(computeMeasure("routingSavingsComputed", scope, DEFAULT_PRICING_TABLE)).toBeCloseTo(
+      4,
+      6,
+    );
   });
 
   it("returns null when Opus is not in the pricing table", () => {

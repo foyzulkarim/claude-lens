@@ -14,7 +14,10 @@ export interface ModelRate {
   output: number;
   /** $ per 1,000,000 cache-read tokens */
   cacheRead: number;
-  /** $ per 1,000,000 cache-write tokens */
+  /**
+   * $ per 1,000,000 cache-write tokens that last 5 minutes. Writes that last
+   * 1 hour cost 2x `input`; the server calculates that price (#155).
+   */
   cacheCreate: number;
 }
 

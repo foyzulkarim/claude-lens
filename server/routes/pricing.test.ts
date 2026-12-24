@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { PricingResponse } from "../../shared/pricing-contract.js";
 import type { ApiCall } from "../../shared/types.js";
 import { buildApp } from "../app.js";
+import { parseTranscriptLines } from "../ingest/parse-transcript.js";
+import { assistantUsageLine } from "../ingest/transcript-lines.fixtures.js";
 import { effectivePricing } from "../metrics/measures.js";
 import { DEFAULT_PRICING_TABLE } from "../metrics/measures.js";
 import { buildPricingResponse } from "./pricing.js";
@@ -127,6 +129,50 @@ describe("GET /api/pricing (#150)", () => {
       DEFAULT_PRICING_TABLE["claude-sonnet-5-5"],
     );
     expect(byModel.get("claude-opus-5-5")?.source).toBe("default");
+  });
+
+  it("adds no price field for 1-hour cache writes to the settings or the pricing rows (#155)", async () => {
+    const priceFields = ["cacheCreate", "cacheRead", "input", "output"];
+    const put = await app.inject({
+      method: "PUT",
+      url: "/api/config",
+      payload: {
+        budget: null,
+        pricing: { "claude-opus-5-5": { input: 3, output: 15, cacheRead: 0.3, cacheCreate: 1 } },
+      },
+    });
+    expect(put.statusCode).toBe(200);
+
+    const config = await app.inject({ method: "GET", url: "/api/config" });
+    expect(Object.keys(config.json().pricing["claude-opus-5-5"]).sort()).toEqual(priceFields);
+
+    const { rows } = await getPricing();
+    expect(rows.find((row) => row.model === "claude-opus-5-5")?.source).toBe("override");
+    for (const row of rows) {
+      expect(Object.keys(row.rate).sort()).toEqual(priceFields);
+      expect(Object.keys(row.defaultRate ?? {}).sort()).toEqual(priceFields);
+    }
+  });
+
+  it("keeps a 1-hour cache write on a model with no price at $0 and unpriced (#155)", async () => {
+    store.resetSession("s1");
+    expect((await getPricing()).unpricedModels).toEqual([]);
+
+    const line = assistantUsageLine({
+      id: "msg_w",
+      sessionId: "s1",
+      model: "claude-opus-9-9",
+      usage: {
+        cache_creation_input_tokens: 1_000_000,
+        cache_creation: { ephemeral_1h_input_tokens: 1_000_000 },
+      },
+    });
+    store.applyRecords("s1", parseTranscriptLines([line], new Set()));
+
+    const session = await app.inject({ method: "GET", url: "/api/sessions/s1" });
+    expect(session.json().timeline).toHaveLength(1);
+    expect(session.json().timeline[0].cost).toBe(0);
+    expect((await getPricing()).unpricedModels).toEqual(["claude-opus-9-9"]);
   });
 });
 

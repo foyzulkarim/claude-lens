@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { platform, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -235,6 +235,24 @@ describe("createWarmCache — cache miss conditions", () => {
     const loaded = await cache.load(key);
 
     expect(loaded).toBeNull();
+  });
+});
+
+describe("createWarmCache — entries with partial usage (#155)", () => {
+  it("rejects an entry of version 3 that is valid except for its version", async () => {
+    const dir = await makeTmpDir();
+    const cache = createWarmCache(dir);
+    const key: WarmCacheKey = { path: "/fake/l.jsonl", size: 100, mtime: 1 };
+    const entry = sampleEntry();
+    await cache.save(key, entry);
+    await expect(cache.load(key)).resolves.toEqual(entry);
+
+    const [file = ""] = await readdir(dir);
+    const [, ...records] = (await readFile(join(dir, file), "utf8")).split("\n");
+    const oldHeader = JSON.stringify({ ...key, version: 3 });
+    await writeFile(join(dir, file), [oldHeader, ...records].join("\n"), "utf8");
+
+    await expect(cache.load(key)).resolves.toBeNull();
   });
 });
 

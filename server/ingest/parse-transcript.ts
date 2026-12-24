@@ -1,4 +1,5 @@
-import type { ApiCall, CompactionRecord } from "../../shared/types.js";
+import type { ApiCall, CompactionRecord, TokenUsage } from "../../shared/types.js";
+import { selectFinalUsage, type UsageReading } from "../store/token-usage.js";
 import { isRecord } from "../util.js";
 
 export interface PromptTextRecord {
@@ -34,7 +35,7 @@ export type ParsedLine =
   | { kind: "prompt"; prompt: PromptTextRecord }
   | { kind: "tool-result-bytes"; record: ToolResultBytesRecord }
   | { kind: "compaction"; record: CompactionRecord }
-  | { kind: "duplicate" }
+  | ({ kind: "duplicate"; messageId: string } & UsageReading)
   | { kind: "skipped" }
   | { kind: "malformed" };
 
@@ -65,6 +66,17 @@ export interface ParseTranscriptResult {
    */
   skippedLines: number;
   malformedCount: number;
+  /**
+   * The final usage of each repeated line in this read whose call came in an
+   * earlier read (#155), at most one per call. The parser cannot see that
+   * call, so the Store compares the two usages. Absent when there is none.
+   */
+  usageUpdates?: UsageUpdate[];
+}
+
+export interface UsageUpdate {
+  messageId: string;
+  usage: TokenUsage;
 }
 
 function toStr(value: unknown): string {
@@ -215,6 +227,7 @@ function parseAssistantLine(
       webSearchRequests: toOptionalNum(serverToolUse?.web_search_requests),
       webFetchRequests: toOptionalNum(serverToolUse?.web_fetch_requests),
     },
+    usageMissing: usage ? undefined : true,
     stopReason: toOptionalStr(message.stop_reason),
     isSidechain: line.isSidechain === true,
     tools,
@@ -329,7 +342,8 @@ export function parseTranscriptLine(
   }
 
   if (seenMessageIds.has(result.call.messageId)) {
-    return { kind: "duplicate" };
+    const { messageId, usage, usageMissing } = result.call;
+    return { kind: "duplicate", messageId, usage, usageMissing };
   }
   seenMessageIds.add(result.call.messageId);
   return result;
@@ -378,6 +392,11 @@ export function parseTranscriptLines(
   // (review #11 / CQ4 — Bash-specific exit-code fallback).
   const toolNameByToolUseId = initialToolNameMap ?? new Map<string, string>();
 
+  // The call or the usage update that this read already has for a message ID.
+  // A repeated line changes only the usage of that entry (#155).
+  const readingByMessageId = new Map<string, UsageReading>();
+  const usageUpdates: UsageUpdate[] = [];
+
   for (const rawLine of rawLines) {
     // Empty / whitespace-only lines never reach `parseTranscriptLine` —
     // they don't increment any counter today. The tailer slices the
@@ -397,6 +416,7 @@ export function parseTranscriptLines(
     switch (parsed.kind) {
       case "call":
         result.calls.push(parsed.call);
+        readingByMessageId.set(parsed.call.messageId, parsed.call);
         break;
       case "prompt":
         result.prompts.push(parsed.prompt);
@@ -407,9 +427,20 @@ export function parseTranscriptLines(
       case "compaction":
         result.compactions.push(parsed.record);
         break;
-      case "duplicate":
+      case "duplicate": {
         result.duplicateCount++;
+        const known = readingByMessageId.get(parsed.messageId);
+        if (known) {
+          const { usage, usageMissing } = selectFinalUsage(known, parsed);
+          known.usage = usage;
+          known.usageMissing = usageMissing;
+        } else if (!parsed.usageMissing) {
+          const update: UsageUpdate = { messageId: parsed.messageId, usage: parsed.usage };
+          usageUpdates.push(update);
+          readingByMessageId.set(parsed.messageId, update);
+        }
         break;
+      }
       case "malformed":
         result.malformedCount++;
         break;
@@ -419,5 +450,6 @@ export function parseTranscriptLines(
     }
   }
 
+  if (usageUpdates.length > 0) result.usageUpdates = usageUpdates;
   return result;
 }

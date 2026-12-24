@@ -4,11 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ApiCall, TokenUsage } from "../../shared/types.js";
-import type {
-  ParseTranscriptResult,
-  PromptTextRecord,
-  ToolResultBytesRecord,
+import {
+  type ParseTranscriptResult,
+  type PromptTextRecord,
+  parseTranscriptLines,
+  type ToolResultBytesRecord,
 } from "../ingest/parse-transcript.js";
+import { FIXTURE_SESSION_ID, WRITE_1H_LINES } from "../ingest/transcript-lines.fixtures.js";
+import { buildRuntimeMetadata } from "../runtime.js";
 import { Store } from "../store/store.js";
 import { registerTurnInspectorRoute } from "./turn-inspector.js";
 
@@ -103,6 +106,21 @@ describe("GET /api/sessions/:id/turns/:n — known resource", () => {
     expect(Array.isArray(body.sidechainBreakdown.sidechains)).toBe(true);
     expect(body.nav.totalTurns).toBe(1);
     expect(body.meta.costBasis).toBe("computed");
+  });
+});
+
+describe("GET /api/sessions/:id/turns/:n — call cost (#155)", () => {
+  it("prices a 1-hour cache write at 2x input", async () => {
+    store.updatePricing(buildRuntimeMetadata());
+    store.applyRecords(FIXTURE_SESSION_ID, parseTranscriptLines(WRITE_1H_LINES, new Set()));
+    store.flushAll();
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/api/sessions/${FIXTURE_SESSION_ID}/turns/1`,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().waterfall.calls[0].cost).toBeCloseTo(8, 6);
   });
 });
 
