@@ -62,9 +62,9 @@
   "verdict": "PASS",
   "reason": "the gate passed for HEAD, and the review has nothing to fix",
   "verdict_gate": true,
-  "final": false,
+  "final": true,
   "next": {
-    "station": "report",
+    "station": "none",
     "kind": "",
     "tasks": [],
     "note": ""
