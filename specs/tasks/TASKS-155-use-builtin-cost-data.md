@@ -240,7 +240,7 @@ _Stream `S` is one `claude-opus-5-5` session with three calls: `c1` at 10:00 wri
 
 ## Task T3: Use both write prices in the Cache Scorecard waste estimate
 
-> **Status:** not started
+> **Status:** in progress
 > **Verification:** tdd
 > **Effort:** s
 > **Priority:** high
