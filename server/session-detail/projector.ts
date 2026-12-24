@@ -220,11 +220,9 @@ export function buildTimeline(
 
   let cumulativeCost = 0;
   let cumulativeTokens = 0;
-  // The "next compaction" pointer walks the compactions array; a call is
-  // marked `isCompaction: true` when its timestamp is at-or-after the
-  // current compaction marker (the projector places the flag at the next
-  // logical turn/call, per ARCH-session-detail-page.md Compaction Record
-  // lifecycle).
+  // The "next compaction" pointer walks the compactions array; only the first
+  // call at-or-after a marker is flagged `isCompaction: true`, because the
+  // page counts the flagged calls as compactions.
   let compactionIndex = 0;
 
   for (let i = 0; i < orderedCalls.length; i++) {
@@ -237,18 +235,18 @@ export function buildTimeline(
     cumulativeTokens += callTokens;
 
     // Advance compaction pointer while the next marker is at-or-before this
-    // call. A session with no compactions keeps compactionIndex at 0 and
-    // every call sees isCompaction: false (cheap path).
+    // call.
+    let isCompaction = false;
     while (compactionIndex < orderedCompactions.length) {
       const marker = orderedCompactions[compactionIndex];
       if (!marker?.timestamp) break;
       if (Date.parse(marker.timestamp) <= Date.parse(call.timestamp)) {
         compactionIndex++;
+        isCompaction = true;
       } else {
         break;
       }
     }
-    const isCompaction = compactionIndex > 0;
 
     // Context estimate: inputTokens / model's context window. Uses the
     // runtime resolver if present, else defaults to null (no fabricated

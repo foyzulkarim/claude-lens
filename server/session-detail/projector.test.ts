@@ -302,27 +302,28 @@ describe("projectSessionDetail — timeline", () => {
     });
   });
 
-  it("flags compactions on the call at or after the marker timestamp", () => {
+  it("flags only the first call at or after each compaction marker", () => {
     const calls = [
       call("m1", "2026-07-14T10:00:00.000Z"),
       call("m2", "2026-07-14T10:02:00.000Z"),
       call("m3", "2026-07-14T10:04:00.000Z"),
+      call("m4", "2026-07-14T10:06:00.000Z"),
     ];
     const turns = [
       turn("p1", false, [calls[0]]),
       turn("p2", false, [calls[1]]),
       turn("p3", false, [calls[2]]),
+      turn("p4", false, [calls[3]]),
     ];
     const compactions: CompactionRecord[] = [
       { sessionId: "s1", timestamp: "2026-07-14T10:02:00.000Z" },
+      { sessionId: "s1", timestamp: "2026-07-14T10:05:00.000Z" },
     ];
     const snap = snapshotWith(sessionWithTier(), calls, turns, [], [], compactions);
 
     const result = projectSessionDetail(snap, [], [], {});
 
-    expect(result.timeline[0]?.isCompaction).toBe(false);
-    expect(result.timeline[1]?.isCompaction).toBe(true);
-    expect(result.timeline[2]?.isCompaction).toBe(true);
+    expect(result.timeline.map((p) => p.isCompaction)).toEqual([false, true, false, true]);
   });
 });
 

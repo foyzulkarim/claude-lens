@@ -488,7 +488,8 @@ describe("parseTranscriptLine — compact workflow metadata (#P4-5)", () => {
 describe("parseTranscriptLine — compact_boundary markers (#P4-5)", () => {
   function compactLine(overrides: Record<string, unknown> = {}): string {
     return JSON.stringify({
-      type: "system/compact_boundary",
+      type: "system",
+      subtype: "compact_boundary",
       sessionId: "s1",
       timestamp: "2026-07-03T04:50:00.000Z",
       promptId: "p1",
@@ -522,6 +523,11 @@ describe("parseTranscriptLine — compact_boundary markers (#P4-5)", () => {
       compactLine({ sessionId: undefined, timestamp: undefined, promptId: undefined }),
       new Set(),
     );
+    expect(result.kind).toBe("skipped");
+  });
+
+  it("skips other system subtypes", () => {
+    const result = parseTranscriptLine(compactLine({ subtype: "turn_duration" }), new Set());
     expect(result.kind).toBe("skipped");
   });
 
