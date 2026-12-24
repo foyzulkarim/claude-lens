@@ -156,7 +156,7 @@ Claude Code writes cache entries that last 5 minutes or 1 hour. A 1-hour write c
 
 ## Task T2: Use both write prices in Cache Lab
 
-> **Status:** in progress
+> **Status:** done
 > **Verification:** tdd
 > **Effort:** s
 > **Priority:** high
