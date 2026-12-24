@@ -11,6 +11,7 @@ import {
   partitionCacheStreams,
 } from "../cache/classifier.js";
 import { groupLogicalTurns } from "../store/logical-turns.js";
+import { splitCacheWrite } from "../store/token-usage.js";
 
 function buildTurnNumberByCall(turns: Turn[]): Map<string, number> {
   const result = new Map<string, number>();
@@ -111,6 +112,9 @@ function classifyCall(
     rewrittenTokens = create - incrementalTokens;
     state.established = Math.max(state.established, footprint);
   }
+  // The rewritten tokens have the same 1-hour share as the whole write (#155 A4).
+  const { tokens1h } = splitCacheWrite(current.usage);
+  const rewritten1hTokens = (rewrittenTokens * tokens1h) / create;
 
   const promptModelKey = `${current.promptId ?? ""}\u0000${current.model}`;
   const priorWarmup = state.warmupByPromptModel.get(promptModelKey);
@@ -137,6 +141,7 @@ function classifyCall(
     warmupTokens,
     incrementalTokens,
     rewrittenTokens,
+    rewritten1hTokens,
     baseCause,
     attribution,
     kind:

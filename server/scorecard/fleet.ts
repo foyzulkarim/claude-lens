@@ -14,7 +14,7 @@ import type {
   WasteEventKind,
   WasteEventView,
 } from "../../shared/scorecard-contract.js";
-import { lookupRate, type PricingTable } from "../metrics/measures.js";
+import { lookupRate, type PricingTable, rewriteLoss } from "../metrics/measures.js";
 
 /**
  * The pure serving-layer fleet projector (mirrors `store/fleet-baselines.ts`):
@@ -116,7 +116,8 @@ function buildDeepLink(sessionId: string, turnNumber: number | null): string {
 
 /**
  * The single source of the R10 dollar formula (A7/A14): incremental loss
- * vs. a hit, `null` — never `$0` — when the model has no pricing rate. Cost
+ * vs. a hit, with the 5-minute and 1-hour parts each at their own write price
+ * (#155). `null` — never `$0` — when the model has no pricing rate. Cost
  * basis is always `"computed"`/`"unavailable"`, never a session's `"observed"`
  * basis. Exported so `routes/scorecard.ts` (T5) prices per-session events
  * through this one function instead of duplicating the formula.
@@ -127,9 +128,9 @@ export function priceWasteEntry(
   pricing: PricingTable,
 ): WasteEventView {
   const rate = lookupRate(pricing, entry.model);
-  const costEstimate = rate
-    ? (entry.rewrittenTokens * Math.max(rate.cacheCreate - rate.cacheRead, 0)) / 1_000_000
-    : null;
+  const tokens1h = entry.rewritten1hTokens;
+  const tokens5m = entry.rewrittenTokens - tokens1h;
+  const costEstimate = rate ? rewriteLoss({ tokens5m, tokens1h }, rate) : null;
   const costBasis: WasteCostBasis = rate ? "computed" : "unavailable";
   return {
     eventId: entry.eventId,

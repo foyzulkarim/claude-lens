@@ -37,6 +37,8 @@ export interface CacheCreationEntry {
   warmupTokens: number;
   incrementalTokens: number;
   rewrittenTokens: number;
+  /** The 1-hour part of `rewrittenTokens`, not rounded (#155). The remainder is the 5-minute part. */
+  rewritten1hTokens: number;
   baseCause: CacheWriteCause;
   attribution: CacheMissAttribution;
   kind: WasteEventKind | null;
