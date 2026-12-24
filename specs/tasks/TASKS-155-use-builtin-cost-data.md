@@ -319,7 +319,7 @@ _Each case calculates the scorecard from calls with `computeScorecard`, then pri
 
 ## Task T4: Use the final usage of repeated lines in one read
 
-> **Status:** not started
+> **Status:** in progress
 > **Verification:** tdd
 > **Effort:** m
 > **Priority:** critical
