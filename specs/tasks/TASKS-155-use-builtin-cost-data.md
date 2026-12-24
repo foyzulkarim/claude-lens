@@ -565,7 +565,7 @@ _Each case runs `startIngest` on a temporary folder, with short poll times and t
 
 ## Task T6: Name the 5-minute price in Settings
 
-> **Status:** not started
+> **Status:** in progress
 > **Verification:** tdd
 > **Effort:** xs
 > **Priority:** medium
