@@ -17,10 +17,10 @@
       "T5"
     ],
     "start_commit": "2106d3dc5517cc71d1e440fe91129cb246b87833",
-    "state": "started"
+    "state": "completed",
+    "commit": "283f58932ee85f0c1931cef4cd4eb089933796b4"
   },
   "queue": [
-    "T5",
     "T6",
     "T7"
   ],
@@ -31,7 +31,7 @@
     "T2": "870e549fe41689df5bf38309445e777cbed1d5db",
     "T3": "10b67ebfbaf0edaf0c2417114da32da35cf30987",
     "T4": "cab98fd040d386be9d5fced076dbe486c545dcfe",
-    "T5": "2106d3dc5517cc71d1e440fe91129cb246b87833"
+    "T5": "283f58932ee85f0c1931cef4cd4eb089933796b4"
   },
   "counters": {
     "repair_rounds": {},
@@ -54,7 +54,8 @@
     "T1": "a7b111860be28bd94a47069af8ff740dcfdb36eb",
     "T2": "870e549fe41689df5bf38309445e777cbed1d5db",
     "T3": "10b67ebfbaf0edaf0c2417114da32da35cf30987",
-    "T4": "cab98fd040d386be9d5fced076dbe486c545dcfe"
+    "T4": "cab98fd040d386be9d5fced076dbe486c545dcfe",
+    "T5": "283f58932ee85f0c1931cef4cd4eb089933796b4"
   },
   "verdict": null,
   "reason": null,
@@ -64,12 +65,13 @@
     "station": "A",
     "kind": "task",
     "tasks": [
-      "T5"
+      "T6"
     ],
     "note": ""
   },
   "protected_at": [
     "10b67ebfbaf0edaf0c2417114da32da35cf30987",
+    "283f58932ee85f0c1931cef4cd4eb089933796b4",
     "870e549fe41689df5bf38309445e777cbed1d5db",
     "a7b111860be28bd94a47069af8ff740dcfdb36eb",
     "cab98fd040d386be9d5fced076dbe486c545dcfe"

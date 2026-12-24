@@ -428,7 +428,7 @@ _Each case gives its lines, in the order shown, to one `parseTranscriptLines` ca
 
 ## Task T5: Use the final usage across reads, files and restarts
 
-> **Status:** in progress
+> **Status:** done
 > **Verification:** tdd
 > **Effort:** l
 > **Priority:** critical
