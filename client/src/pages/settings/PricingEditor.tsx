@@ -18,7 +18,7 @@ const RATE_FIELDS: { key: keyof ModelRate; label: string }[] = [
   { key: "input", label: "Input" },
   { key: "output", label: "Output" },
   { key: "cacheRead", label: "Cache read" },
-  { key: "cacheCreate", label: "Cache write" },
+  { key: "cacheCreate", label: "Cache write (5m)" },
 ];
 
 /** The text in each rate input. An empty string means "no value yet". */

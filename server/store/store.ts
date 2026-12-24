@@ -33,6 +33,7 @@ import {
 import { deriveTurns } from "./derive-turns.js";
 import { createInvalidator, type Invalidator } from "./invalidation.js";
 import { reconcilePremium } from "./reconcile-premium.js";
+import { selectFinalUsage, type UsageReading } from "./token-usage.js";
 
 // The in-memory columnar store (architecture §5.5, §6). Per-session raw
 // arrays plus cached derived Turn[]/Session. `ingest/` is the only writer
@@ -44,11 +45,16 @@ import { reconcilePremium } from "./reconcile-premium.js";
 interface SessionState {
   calls: ApiCall[];
   /**
-   * `ApiCall.messageId` of every call currently in `calls` (#113 AP-1).
-   * `message.id` is unique per real assistant turn — Claude Code never
-   * writes the same one to two lines — so this Set lets `applyRecords`
-   * reject a re-application session-wide, not just within one tailer
-   * batch's `seenMessageIds`. Needed because a session can now span
+   * `ApiCall.messageId` of every call currently in `calls`, with its
+   * position there (#113 AP-1, #155). Claude Code can write one call on two
+   * or more lines, and only the final line has the full output count. So
+   * `applyRecords` adds each call one time session-wide, not just within
+   * one tailer batch's `seenMessageIds`, and uses a repeated call only to
+   * update the usage at that position. A position stays correct until
+   * `resetSession` clears both: `calls` only grows at its end, and
+   * `reconcilePremium` keeps its order.
+   *
+   * The guard is session-wide because a session can span
    * multiple files (parent + sub-agent transcripts): when one file
    * truncates, `resetSession` wipes the whole session and the pipeline
    * asks every file of that session to do a full re-read to restore it
@@ -61,7 +67,7 @@ interface SessionState {
    * `build-search-snapshot.ts`'s per-prompt occurrence counter), so the
    * same dedup strategy doesn't apply to `prompts`.
    */
-  appliedMessageIds: Set<string>;
+  appliedMessageIds: Map<string, number>;
   prompts: PromptTextRecord[];
   toolResultBytes: ToolResultBytesRecord[];
   compactions: CompactionRecord[];
@@ -126,6 +132,23 @@ export interface SessionSnapshot {
   prompts: PromptTextRecord[];
   toolResults: ToolResultBytesRecord[];
   compactions: CompactionRecord[];
+}
+
+/**
+ * Compares a repeated reading of a call with the usage that the session has,
+ * and keeps the final one (#155). Only the usage changes. The call becomes a
+ * copy, because the tailer can still have to write the first object to the
+ * warm cache. A call that the session does not have is ignored: after a reset,
+ * a read that was already queued can arrive before the replay of its file,
+ * and the replay gives all lines again.
+ */
+function updateUsage(state: SessionState, messageId: string, next: UsageReading): void {
+  const position = state.appliedMessageIds.get(messageId);
+  const call = position === undefined ? undefined : state.calls[position];
+  if (position === undefined || !call) return;
+  const { usage, usageMissing } = selectFinalUsage(call, next);
+  if (usage === call.usage) return;
+  state.calls[position] = { ...call, usage, usageMissing };
 }
 
 function emptySidecars(): SessionSidecarFlags {
@@ -277,7 +300,7 @@ export class Store {
     if (!state) {
       state = {
         calls: [],
-        appliedMessageIds: new Set(),
+        appliedMessageIds: new Map(),
         prompts: [],
         toolResultBytes: [],
         compactions: [],
@@ -322,9 +345,15 @@ export class Store {
     // batch's own per-file dedup isn't enough once a session can span
     // multiple files.
     for (const call of result.calls) {
-      if (state.appliedMessageIds.has(call.messageId)) continue;
-      state.appliedMessageIds.add(call.messageId);
+      if (state.appliedMessageIds.has(call.messageId)) {
+        updateUsage(state, call.messageId, call);
+        continue;
+      }
+      state.appliedMessageIds.set(call.messageId, state.calls.length);
       state.calls.push(call);
+    }
+    for (const update of result.usageUpdates ?? []) {
+      updateUsage(state, update.messageId, update);
     }
     state.prompts.push(...result.prompts);
     state.toolResultBytes.push(...result.toolResultBytes);
@@ -469,7 +498,7 @@ export class Store {
     if (!state) {
       state = {
         calls: [],
-        appliedMessageIds: new Set(),
+        appliedMessageIds: new Map(),
         prompts: [],
         toolResultBytes: [],
         compactions: [],

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { CacheLabQuery } from "../../shared/cache-lab-contract.js";
 import type { ApiCall, Turn } from "../../shared/types.js";
-import { DEFAULT_PRICING_TABLE } from "../metrics/measures.js";
+import { parseTranscriptLines } from "../ingest/parse-transcript.js";
+import { assistantUsageLine } from "../ingest/transcript-lines.fixtures.js";
+import { DEFAULT_PRICING_TABLE, effectivePricing } from "../metrics/measures.js";
 import { type AnalysisInput, analyzeCacheLab } from "./analysis.js";
 
 function call(overrides: Partial<ApiCall> = {}): ApiCall {
@@ -275,6 +277,134 @@ describe("analyzeCacheLab — economics + nullability", () => {
 
     expect(result.economics.pricingComplete).toBe(true);
     expect(result.economics.actualCost).not.toBeNull();
+  });
+});
+
+describe("analyzeCacheLab — cache write durations (#155)", () => {
+  /** One assistant line; a duration that is not given is absent from the line. */
+  function line(
+    id: string,
+    minute: string,
+    tokens: { read?: number; write?: number; m5?: number; h1?: number },
+    model: string,
+  ): string {
+    const { read = 0, write = 0, m5, h1 } = tokens;
+    const hasDurations = m5 !== undefined || h1 !== undefined;
+    return assistantUsageLine({
+      id,
+      timestamp: `2026-07-14T10:${minute}:00.000Z`,
+      model,
+      usage: {
+        input_tokens: 0,
+        output_tokens: 0,
+        cache_read_input_tokens: read,
+        cache_creation_input_tokens: write,
+        ...(hasDurations
+          ? { cache_creation: { ephemeral_5m_input_tokens: m5, ephemeral_1h_input_tokens: h1 } }
+          : {}),
+      },
+    });
+  }
+
+  const M = 1_000_000;
+  const WRITE_1H = { write: M, m5: 0, h1: M };
+
+  /** A first 1-hour write (c1), a warm read (c2), then the bust (c3). */
+  function streamLines(bust: { write: number; m5?: number; h1?: number }, model: string): string[] {
+    return [
+      line("c1", "00", WRITE_1H, model),
+      line("c2", "01", { read: M }, model),
+      line("c3", "02", bust, model),
+    ];
+  }
+
+  function analyzeLines(lines: string[], pricing = DEFAULT_PRICING_TABLE) {
+    const { calls } = parseTranscriptLines(lines, new Set());
+    return analyzeCacheLab(
+      { calls, turns: [], sessions: [], pricing },
+      {
+        range: { from: "2026-07-14T00:00:00.000Z", to: "2026-07-14T23:59:59.999Z" },
+        grain: "day",
+      },
+    );
+  }
+
+  it("gives the savings, the loss and the net of one range with 1-hour writes", () => {
+    const { economics } = analyzeLines(streamLines(WRITE_1H, "claude-opus-5-5"));
+    // 1M read tokens x (4 - 0.2); the write price is the same on both sides.
+    expect(economics.cacheSavings).toBeCloseTo(3.8, 6);
+    // Only c3: 1M x (8 - 0.2). The first write of the session is not a bust.
+    expect(economics.bustLoss).toBeCloseTo(7.8, 6);
+    expect(economics.bustCount).toBe(1);
+    expect(economics.netBenefit).toBeCloseTo(-4, 6);
+  });
+
+  function lossOfBust(lines: string[], pricing = DEFAULT_PRICING_TABLE) {
+    const { items } = analyzeLines(lines, pricing).gallery;
+    const event = items.find((item) => item.messageId === "c3");
+    if (!event) throw new Error("the stream gave no event for c3");
+    expect(event.baseCause).toBe("unexplained");
+    return event.bustLossComputed;
+  }
+
+  // A duration that a row does not name is absent from the transcript line.
+  const cases: { name: string; bust: { write: number; m5?: number; h1?: number }; loss: number }[] =
+    [
+      { name: "1-hour bust", bust: WRITE_1H, loss: 7.8 },
+      { name: "5-minute bust", bust: { write: M, m5: M, h1: 0 }, loss: 4.8 },
+      { name: "mixed bust", bust: { write: M, m5: 400_000, h1: 600_000 }, loss: 6.6 },
+      { name: "no durations", bust: { write: M }, loss: 4.8 },
+      { name: "1-hour count above the total", bust: { write: M, m5: 0, h1: 1_500_000 }, loss: 7.8 },
+      {
+        name: "durations above the total",
+        bust: { write: M, m5: 800_000, h1: 600_000 },
+        loss: 6.6,
+      },
+    ];
+  it.each(cases)("prices the loss of a bust by its durations: $name", ({ bust, loss }) => {
+    expect(lossOfBust(streamLines(bust, "claude-opus-5-5"))).toBeCloseTo(loss, 6);
+  });
+
+  it("keeps the loss unavailable, not 0, for a model with no price", () => {
+    const lines = streamLines(WRITE_1H, "claude-opus-9-9");
+    expect(lossOfBust(lines)).toBeNull();
+    expect(analyzeLines(lines).economics.bustLoss).toBeNull();
+  });
+
+  it("is never negative when the cache-read price is above both write prices", () => {
+    const pricing = effectivePricing(DEFAULT_PRICING_TABLE, {
+      "claude-opus-5-5": { input: 3, output: 15, cacheRead: 10, cacheCreate: 1 },
+    });
+    expect(lossOfBust(streamLines(WRITE_1H, "claude-opus-5-5"), pricing)).toBe(0);
+  });
+
+  it("limits the loss of each duration on its own", () => {
+    // Cache read (2) is above the 5-minute write (1) and below the 1-hour write (6).
+    const pricing = effectivePricing(DEFAULT_PRICING_TABLE, {
+      "claude-opus-5-5": { input: 3, output: 15, cacheRead: 2, cacheCreate: 1 },
+    });
+    const mixed = { write: M, m5: 400_000, h1: 600_000 };
+    expect(lossOfBust(streamLines(mixed, "claude-opus-5-5"), pricing)).toBeCloseTo(2.4, 6);
+  });
+
+  it("uses the durations of the bust itself when the lines have no uuid", () => {
+    const lines = [
+      ...streamLines(WRITE_1H, "claude-opus-5-5"),
+      line("c4", "03", { read: M }, "claude-opus-5-5"),
+    ].map((raw) => JSON.stringify({ ...JSON.parse(raw), uuid: undefined }));
+    expect(lossOfBust(lines)).toBeCloseTo(7.8, 6);
+  });
+
+  it("keeps all dollar values unavailable when one call in the range has no price", () => {
+    const { economics } = analyzeLines([
+      ...streamLines(WRITE_1H, "claude-opus-5-5"),
+      line("c4", "03", { read: M }, "claude-opus-9-9"),
+    ]);
+    expect(economics.actualCost).toBeNull();
+    expect(economics.cacheSavings).toBeNull();
+    expect(economics.uncachedCost).toBeNull();
+    expect(economics.netBenefit).toBeNull();
+    expect(economics.pricingComplete).toBe(false);
   });
 });
 

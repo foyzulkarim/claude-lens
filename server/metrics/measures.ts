@@ -10,6 +10,7 @@ import {
 } from "../../shared/pricing-contract.js";
 import type { ApiCall, Session, TokenUsage, Turn } from "../../shared/types.js";
 import { groupLogicalTurns } from "../store/logical-turns.js";
+import { type CacheWriteSplit, splitCacheWrite } from "../store/token-usage.js";
 
 // ModelRate/PricingTable now live in shared/pricing-contract.ts (ARCH-settings-local-store.md
 // A3) since both the client pricing editor and this module need the shape. Re-exported here so
@@ -18,9 +19,9 @@ export type { ModelRate, PricingTable };
 
 /**
  * Builds a rate from the input/output list price and the per-model
- * cache-read price. 5-minute cache writes cost 1.25x input on every model.
- * 1-hour cache writes (2x input) are not separated in `ModelRate`; they price
- * at the 5-minute rate (#150 Open Question 2, out of scope).
+ * cache-read price. `cacheCreate` is the price of 5-minute cache writes, 1.25x
+ * input on every model. 1-hour cache writes cost 2x input; that price is
+ * calculated in `write1hRate` and is not a `ModelRate` field (#155).
  */
 function rate(input: number, output: number, cacheRead: number): ModelRate {
   return { input, output, cacheRead, cacheCreate: input * 1.25 };
@@ -103,6 +104,17 @@ export function effectivePricing(
   return table;
 }
 
+/** The 1-hour cache-write price: 2x the input price, also for a custom price (#155). */
+function write1hRate(rate: ModelRate): number {
+  return rate.input * 2;
+}
+
+/** Cost of one call's cache write, in $ x 1,000,000. Every price formula below uses it (#155). */
+function cacheWriteCost(usage: TokenUsage, rate: ModelRate): number {
+  const { tokens5m, tokens1h } = splitCacheWrite(usage);
+  return tokens5m * rate.cacheCreate + tokens1h * write1hRate(rate);
+}
+
 /** An already-filtered/grouped/bucketed slice of data for one (measure x group x bucket) cell. */
 export interface MeasureScope {
   calls: ApiCall[];
@@ -124,12 +136,12 @@ export function priceCall(call: ApiCall, pricing: PricingTable): number {
 export function priceUsage(usage: TokenUsage, model: string, pricing: PricingTable): number {
   const rate = lookupRate(pricing, model);
   if (!rate) return 0;
-  const { inputTokens, outputTokens, cacheReadTokens, cacheCreateTokens } = usage;
+  const { inputTokens, outputTokens, cacheReadTokens } = usage;
   return (
     (inputTokens * rate.input +
       outputTokens * rate.output +
       cacheReadTokens * rate.cacheRead +
-      cacheCreateTokens * rate.cacheCreate) /
+      cacheWriteCost(usage, rate)) /
     1_000_000
   );
 }
@@ -142,11 +154,11 @@ export function priceUsage(usage: TokenUsage, model: string, pricing: PricingTab
 export function uncachedPrice(call: ApiCall, pricing: PricingTable): number | null {
   const rate = lookupRate(pricing, call.model);
   if (!rate) return null;
-  const { inputTokens, outputTokens, cacheReadTokens, cacheCreateTokens } = call.usage;
+  const { inputTokens, outputTokens, cacheReadTokens } = call.usage;
   return (
     ((inputTokens + cacheReadTokens) * rate.input +
       outputTokens * rate.output +
-      cacheCreateTokens * rate.cacheCreate) /
+      cacheWriteCost(call.usage, rate)) /
     1_000_000
   );
 }
@@ -157,13 +169,25 @@ export function uncachedPrice(call: ApiCall, pricing: PricingTable): number | nu
  * happen with DEFAULT_PRICING_TABLE, but defensive).
  */
 function opusUncachedPrice(call: ApiCall, opusRate: ModelRate): number {
-  const { inputTokens, outputTokens, cacheReadTokens, cacheCreateTokens } = call.usage;
+  const { inputTokens, outputTokens, cacheReadTokens } = call.usage;
   return (
     ((inputTokens + cacheReadTokens) * opusRate.input +
       outputTokens * opusRate.output +
-      cacheCreateTokens * opusRate.cacheCreate) /
+      cacheWriteCost(call.usage, opusRate)) /
     1_000_000
   );
+}
+
+/**
+ * The loss of cache tokens that were written again instead of read, in $: for
+ * each duration, the write price minus the cache-read price. Each part is
+ * limited to zero on its own, so a custom cache-read price above one of the
+ * write prices cannot reduce the loss of the other part (#155 A3).
+ */
+export function rewriteLoss(split: CacheWriteSplit, rate: ModelRate): number {
+  const loss5m = Math.max(rate.cacheCreate - rate.cacheRead, 0);
+  const loss1h = Math.max(write1hRate(rate) - rate.cacheRead, 0);
+  return (split.tokens5m * loss5m + split.tokens1h * loss1h) / 1_000_000;
 }
 
 function sumBy(calls: ApiCall[], pick: (call: ApiCall) => number): number {

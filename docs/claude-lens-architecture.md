@@ -185,6 +185,7 @@ Core semantics (confirmed against real data, do not re-derive):
 - **Tier is per-session**: detect which of C/B/L exist for each session; costs are labeled `computed` (tokens × pricing table) vs `observed` (from C/L).
 - **Host/machine is not in any file.** The host dimension comes from labeled scan roots in Settings.
 - Cache TTL buckets: `cache_creation.ephemeral_5m_input_tokens` and `cache_creation.ephemeral_1h_input_tokens` (exact field names, verified 2026-07-06 against real transcripts) drive the Cache Lab TTL mix panel.
+- **Cache-write prices:** a 1-hour cache write costs 2× the input price of the model; this price is always calculated, and is never a saved price or a field of the pricing table. All other cache writes, including writes with no separate durations, use the cache-write price of the model (`cacheCreate`).
 
 ---
 
@@ -220,6 +221,7 @@ Per-file state: `Map<path, {size, mtime, offset}>`.
 Line → JSON → `ApiCall`. Rules:
 
 - Dedupe by `message.id` with a per-session seen-set, in-stream.
+- **Final usage of a repeated `message.id`:** the usage of the call comes from the line with the highest output count, and the later line wins with an equal count; a line with no usage record never replaces a line that has one. All other values of the call (such as its time, model and tool uses) come from its first line. The store applies the same rule when a repeated line arrives in a later read or in a second file of the session.
 - Retain **user prompt text** (needed for search; small) but **not tool_result content — only byte sizes** (needed for context-composition panels). Session Detail's transcript peek reads the raw file lazily on request.
 - Malformed line → increment per-file error counter (surfaces on Data Health page), skip, never throw.
 

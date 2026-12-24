@@ -7,7 +7,9 @@ import type {
   ScorecardThresholds,
   WasteEventKind,
 } from "../../shared/scorecard-contract.js";
-import type { PricingTable } from "../metrics/measures.js";
+import type { ApiCall } from "../../shared/types.js";
+import { DEFAULT_PRICING_TABLE, type PricingTable } from "../metrics/measures.js";
+import { computeScorecard } from "./engine.js";
 import { applyGrade, priceWasteEntry, resolveBands, selectBiggestLever } from "./fleet.js";
 
 const THRESHOLDS: ScorecardThresholds = {
@@ -43,6 +45,7 @@ function entry(overrides: Partial<CacheCreationEntry> = {}): CacheCreationEntry 
     warmupTokens: 0,
     incrementalTokens: 0,
     rewrittenTokens: 0,
+    rewritten1hTokens: 0,
     baseCause: "unexplained",
     attribution: "unknown",
     kind: null,
@@ -207,6 +210,129 @@ describe("priceWasteEntry", () => {
       PRICING,
     );
     expect(withoutTurn.deepLink).toBe("/sessions/s1#cache-scorecard");
+  });
+});
+
+/** Main-stream cache writes, one minute apart, with cache read 0. */
+function writeCalls(
+  writes: { total: number; m5: number; h1: number }[],
+  model = "claude-opus-5-5",
+): ApiCall[] {
+  return writes.map(({ total, m5, h1 }, index) => ({
+    uuid: `uuid-w${index + 1}`,
+    sessionId: "s1",
+    messageId: `w${index + 1}`,
+    promptId: "prompt-1",
+    timestamp: `2026-07-14T00:0${index}:00.000Z`,
+    model,
+    usage: {
+      inputTokens: 0,
+      outputTokens: 0,
+      cacheReadTokens: 0,
+      cacheCreateTokens: total,
+      cacheCreate5m: m5,
+      cacheCreate1h: h1,
+    },
+    isSidechain: false,
+    tools: [],
+    cwd: "/synthetic/project",
+    gitBranch: "main",
+    version: "1.0.0",
+    entrypoint: "cli",
+  }));
+}
+
+/** Runs the scorecard over `calls` and prices the waste entry of the last call. */
+function priceLastWrite(calls: ApiCall[], pricing: PricingTable = DEFAULT_PRICING_TABLE) {
+  const last = computeScorecard(calls, []).writes.at(-1);
+  if (!last || last.kind === null) throw new Error("the last call has no waste entry");
+  return { entry: last, view: priceWasteEntry({ ...last, kind: last.kind }, "s1", pricing) };
+}
+
+describe("priceWasteEntry with both cache-write prices (#155 T3)", () => {
+  it("prices a 1-hour rewrite at the 1-hour price", () => {
+    const write = { total: 1_000_000, m5: 0, h1: 1_000_000 };
+    const { view } = priceLastWrite(writeCalls([write, write]));
+    expect(view.tokensRewritten).toBe(1_000_000);
+    expect(view.costEstimate).toBeCloseTo(7.8, 6);
+  });
+
+  it("prices a 5-minute rewrite at the 5-minute price", () => {
+    const write = { total: 1_000_000, m5: 1_000_000, h1: 0 };
+    const { view } = priceLastWrite(writeCalls([write, write]));
+    expect(view.tokensRewritten).toBe(1_000_000);
+    expect(view.costEstimate).toBeCloseTo(4.8, 6);
+  });
+
+  it("gives the rewritten half of a mixed write the same 1-hour share as the write", () => {
+    const { entry, view } = priceLastWrite(
+      writeCalls([
+        { total: 500_000, m5: 500_000, h1: 0 },
+        { total: 1_000_000, m5: 400_000, h1: 600_000 },
+      ]),
+    );
+    expect(view.tokensRewritten).toBe(500_000);
+    expect(entry.rewritten1hTokens).toBe(300_000);
+    expect(view.costEstimate).toBeCloseTo(3.3, 6);
+  });
+
+  it("keeps the estimate unavailable, not $0, for a model with no price", () => {
+    const write = { total: 1_000_000, m5: 0, h1: 1_000_000 };
+    const { view } = priceLastWrite(writeCalls([write, write], "claude-opus-9-9"));
+    expect(view.costEstimate).toBeNull();
+    expect(view.costBasis).toBe("unavailable");
+  });
+
+  it("limits the loss of each part to zero on its own", () => {
+    const write = { total: 1_000_000, m5: 400_000, h1: 600_000 };
+    const { view } = priceLastWrite(writeCalls([write, write]), {
+      "claude-opus-5-5": { input: 3, output: 15, cacheRead: 2, cacheCreate: 1 },
+    });
+    expect(view.tokensRewritten).toBe(1_000_000);
+    expect(view.costEstimate).toBeCloseTo(2.4, 6);
+  });
+
+  it("gives the 5-minute part the remainder when the durations are above the total", () => {
+    const { entry, view } = priceLastWrite(
+      writeCalls([
+        { total: 500_000, m5: 500_000, h1: 0 },
+        { total: 1_000_000, m5: 800_000, h1: 600_000 },
+      ]),
+    );
+    expect(view.tokensRewritten).toBe(500_000);
+    expect(entry.rewritten1hTokens).toBe(300_000);
+    expect(view.costEstimate).toBeCloseTo(3.3, 6);
+  });
+
+  it("limits a 1-hour count above the total to the total", () => {
+    const { entry, view } = priceLastWrite(
+      writeCalls([
+        { total: 500_000, m5: 500_000, h1: 0 },
+        { total: 1_000_000, m5: 0, h1: 1_500_000 },
+      ]),
+    );
+    expect(view.tokensRewritten).toBe(500_000);
+    expect(entry.rewritten1hTokens).toBe(500_000);
+    expect(view.costEstimate).toBeCloseTo(3.9, 6);
+  });
+
+  it("does not round the rewritten 1-hour part", () => {
+    const { entry, view } = priceLastWrite(
+      writeCalls([
+        { total: 500_000, m5: 500_000, h1: 0 },
+        { total: 1_000_000, m5: 666_667, h1: 333_333 },
+      ]),
+    );
+    expect(view.tokensRewritten).toBe(500_000);
+    expect(entry.rewritten1hTokens).toBe(166_666.5);
+    expect(view.costEstimate).toBeCloseTo(2.8999995, 8);
+  });
+
+  it("gives a write with no rewritten tokens a 1-hour part of 0", () => {
+    const calls = writeCalls([{ total: 1_000_000, m5: 0, h1: 1_000_000 }]);
+    expect(computeScorecard(calls, []).writes).toMatchObject([
+      { rewrittenTokens: 0, rewritten1hTokens: 0 },
+    ]);
   });
 });
 
