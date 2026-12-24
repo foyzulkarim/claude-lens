@@ -15,7 +15,7 @@
     "kind": "",
     "tasks": [],
     "start_commit": "1a3a3dcfc6b74283956810767858b3f730fd802a",
-    "state": "started"
+    "state": "completed"
   },
   "queue": [],
   "failed": {},
@@ -41,16 +41,13 @@
     "suite_failed": false
   },
   "review": {
-    "commit": "36c88850b929f20da9fbf51ebcc596cd29dd6bcf",
-    "report": "specs/reviews/CODE-REVIEW-PIPELINE-155-use-builtin-cost-data-2026-12-24-1612.md",
+    "commit": "ecf3be22d5ecca704a7b76ec49f3b1bd0e2d6a68",
+    "report": "specs/reviews/CODE-REVIEW-PIPELINE-155-use-builtin-cost-data-2026-12-24-1638.md",
     "reports": [
-      "specs/reviews/CODE-REVIEW-PIPELINE-155-use-builtin-cost-data-2026-12-24-1612.md"
+      "specs/reviews/CODE-REVIEW-PIPELINE-155-use-builtin-cost-data-2026-12-24-1612.md",
+      "specs/reviews/CODE-REVIEW-PIPELINE-155-use-builtin-cost-data-2026-12-24-1638.md"
     ],
-    "open": [
-      "F1",
-      "F2",
-      "F3"
-    ],
+    "open": [],
     "unusable": false
   },
   "done_at": {
@@ -62,12 +59,12 @@
     "T6": "f0073c7e13b19f9065693771e56ef421af4da279",
     "T7": "c45ed3700baa8cae5b7c2011ce1f1cd134fc474c"
   },
-  "verdict": null,
-  "reason": null,
-  "verdict_gate": false,
+  "verdict": "PASS",
+  "reason": "the gate passed for HEAD, and the review has nothing to fix",
+  "verdict_gate": true,
   "final": false,
   "next": {
-    "station": "C",
+    "station": "report",
     "kind": "",
     "tasks": [],
     "note": ""
