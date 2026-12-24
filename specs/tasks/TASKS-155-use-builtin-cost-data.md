@@ -646,6 +646,11 @@ The architecture document is the authority for how the code works. It says only 
 
 | # | Checklist item | Observed result / command output | Screenshot | Date |
 |---|----------------|----------------------------------|------------|------|
+| T7.1 | read §5.4 of the architecture document | `docs/claude-lens-architecture.md:224`: "the usage of the call comes from the line with the highest output count, and the later line wins with an equal count"; "All other values of the call (such as its time, model and tool uses) come from its first line" | — | 2026-12-24 |
+| T7.2 | read the text about cache durations | `docs/claude-lens-architecture.md:188`: "a 1-hour cache write costs 2× the input price of the model; this price is always calculated, and is never a saved price"; "All other cache writes, including writes with no separate durations, use the cache-write price of the model" | — | 2026-12-24 |
+| T7.3 | run `npm run verify` | Exit code 0. Type check, lint and format check pass. Vitest: 167 test files and 2079 tests passed, none skipped | — | 2026-12-24 |
+| T7.4 | run `npm run test:e2e` | Exit code 0. `All specs passed!` in each Cypress run; the CLI and the temporary fixture root were removed at the end | — | 2026-12-24 |
+| T7.5 | compare the test files with the merge base with `main` (`git diff e7869aa HEAD`) | No test file and no `it`/`test`/`describe` line is removed. No `skip`, `only` or `todo` is added. The removed lines in test files are only imports (extended) and one label query: "Cache write" is now "Cache write (5m)" (R5.1). No expected value of an existing test changed. The entry helper in `fleet.test.ts` has the new field `rewritten1hTokens: 0`. One shared fixture line has added durations (Decision 2). `server/cache/classifier.test.ts`, `server/scorecard/engine.test.ts` and `cypress/` have no change | — | 2026-12-24 |
 
 ### Implementation Notes
 
