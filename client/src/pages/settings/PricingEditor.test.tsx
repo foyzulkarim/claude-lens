@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Router } from "wouter";
@@ -142,6 +142,27 @@ describe("PricingEditor (#150)", () => {
     expect(screen.getByText("default")).toBeInTheDocument();
   });
 
+  it("the cache-write label names the 5-minute duration (#155 R5.1)", async () => {
+    renderEditor();
+    expect(await screen.findByText("Cache write (5m)")).toBeVisible();
+    expect(rateInput("claude-opus-5-5", "Cache write (5m)").value).toBe("5");
+  });
+
+  it("a model row has four price inputs and none for a 1-hour price (#155 R5.2)", async () => {
+    renderEditor();
+    const row = (await screen.findByText("claude-opus-5-5")).closest("tr") as HTMLTableRowElement;
+    const names = within(row)
+      .getAllByRole("spinbutton")
+      .map((input) => input.getAttribute("aria-label"));
+    expect(names).toEqual([
+      "claude-opus-5-5 Input rate",
+      "claude-opus-5-5 Output rate",
+      "claude-opus-5-5 Cache read rate",
+      "claude-opus-5-5 Cache write (5m) rate",
+    ]);
+    expect(screen.queryByLabelText(/1h|1-hour/i)).toBeNull();
+  });
+
   it("saves the filled unpriced row and keeps the budget; skips unfilled rows", async () => {
     renderEditor();
     await screen.findByText("claude-opus-9-9");
@@ -154,7 +175,7 @@ describe("PricingEditor (#150)", () => {
     fireEvent.change(rateInput("claude-opus-9-9", "Cache read"), {
       target: { value: "0.1" },
     });
-    fireEvent.change(rateInput("claude-opus-9-9", "Cache write"), {
+    fireEvent.change(rateInput("claude-opus-9-9", "Cache write (5m)"), {
       target: { value: "1.25" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
