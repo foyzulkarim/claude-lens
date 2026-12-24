@@ -200,6 +200,55 @@ describe("Store — applyRecords messageId dedup (#113 AP-1)", () => {
   });
 });
 
+describe("Store — usage of a repeated call (#155)", () => {
+  function usage(outputTokens: number) {
+    return { inputTokens: 0, outputTokens, cacheReadTokens: 0, cacheCreateTokens: 0 };
+  }
+  const partial = () => batch([call({ messageId: "msg_r", usage: usage(1) })]);
+  const update: ParseTranscriptResult = {
+    ...batch([]),
+    usageUpdates: [{ messageId: "msg_r", usage: usage(500) }],
+  };
+
+  function outputTokens(store: Store) {
+    return store.getCalls("s1").map((c) => c.usage.outputTokens);
+  }
+
+  it("ignores an update for a call that a reset removed, until the replay adds it", () => {
+    const { store } = makeStore();
+    store.applyRecords("s1", partial());
+    store.resetSession("s1");
+
+    store.applyRecords("s1", update);
+    expect(outputTokens(store)).toEqual([]);
+
+    store.applyRecords("s1", batch([call({ messageId: "msg_r", usage: usage(500) })]));
+    expect(outputTokens(store)).toEqual([500]);
+  });
+
+  it("does not change the call object that it gave before the update", () => {
+    const { store } = makeStore();
+    const result = partial();
+    store.applyRecords("s1", result);
+    store.flushAll();
+    const [before] = store.getCalls("s1");
+
+    store.applyRecords("s1", update);
+
+    expect(outputTokens(store)).toEqual([500]);
+    expect(before?.usage.outputTokens).toBe(1);
+    expect(result.calls[0]?.usage.outputTokens).toBe(1);
+  });
+
+  it("updates a call of a session that a capture file created", () => {
+    const { store } = makeStore();
+    store.applyCostSamples("s1", []);
+    store.applyRecords("s1", partial());
+    store.applyRecords("s1", update);
+    expect(outputTokens(store)).toEqual([500]);
+  });
+});
+
 describe("Store — sidecar presence", () => {
   it("markSidecarPresent flips the relevant tier flag for that session only", () => {
     const { store } = makeStore();

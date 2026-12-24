@@ -29,9 +29,11 @@ export interface WarmCache {
  * record-line validators below cannot tolerate. On a mismatch the entry is
  * treated as a cache miss (safe rebuild from source transcripts), not a
  * throw — see ARCH-session-detail-page.md T1 stress test: "treats old cache
- * schemas as safe misses". (#P4-5)
+ * schemas as safe misses". (#P4-5) Bump it also when the parser gives other
+ * values for the same lines: version 4 rejects entries that kept the partial
+ * output count of a repeated call. (#155)
  */
-export const WARM_CACHE_SCHEMA_VERSION = 3;
+export const WARM_CACHE_SCHEMA_VERSION = 4;
 
 type CacheHeader = WarmCacheKey & { version: number };
 
