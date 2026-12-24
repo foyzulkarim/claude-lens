@@ -667,3 +667,4 @@ The architecture document is the authority for how the code works. It says only 
 
 | # | Task | Decision | Reason | Files |
 |---|------|----------|--------|-------|
+| 1 | T2 | Calculate the loss of each event in `classifyStream`, where its call is at hand, and not with a lookup in `callsById` as the Implementation Notes say | `callsById` uses the line `uuid`, and the parser gives `""` for a line with no `uuid`. Such a bust then gets the durations of a different call. A test covers this | `server/cache/analysis.ts`, `server/cache/analysis.test.ts` |
