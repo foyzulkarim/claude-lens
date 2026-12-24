@@ -15,7 +15,8 @@
     "kind": "",
     "tasks": [],
     "start_commit": "2ed56f711efebfeb0b5605d26b1fe0dbc5e857ff",
-    "state": "started"
+    "state": "completed",
+    "commit": "c99addae490239f6e4b43c0559cf9dc327dd4500"
   },
   "queue": [],
   "failed": {},
@@ -36,8 +37,8 @@
     "env_retries": 0
   },
   "gate": {
-    "commit": null,
-    "runs": 0,
+    "commit": "c99addae490239f6e4b43c0559cf9dc327dd4500",
+    "runs": 1,
     "suite_failed": false
   },
   "review": {
@@ -60,7 +61,7 @@
   "verdict_gate": false,
   "final": false,
   "next": {
-    "station": "B",
+    "station": "C",
     "kind": "",
     "tasks": [],
     "note": ""
