@@ -8,17 +8,16 @@
     "base_ref": "origin/main",
     "base_commit": "e7869aa15d5603e3e39c5e259e0ee81412c055d3"
   },
-  "attempt_seq": 11,
+  "attempt_seq": 12,
   "attempt": {
-    "id": "a-0011",
+    "id": "a-0012",
     "station": "A",
     "kind": "task",
     "tasks": [
-      "T6"
+      "T7"
     ],
-    "start_commit": "051e562d6305d2d91ad10a90e48708ee9e41c613",
-    "state": "completed",
-    "commit": "f0073c7e13b19f9065693771e56ef421af4da279"
+    "start_commit": "b49eb29563f4ec738956f861e2a2dadd2c88f52c",
+    "state": "started"
   },
   "queue": [
     "T7"
@@ -31,7 +30,8 @@
     "T3": "10b67ebfbaf0edaf0c2417114da32da35cf30987",
     "T4": "cab98fd040d386be9d5fced076dbe486c545dcfe",
     "T5": "283f58932ee85f0c1931cef4cd4eb089933796b4",
-    "T6": "f0073c7e13b19f9065693771e56ef421af4da279"
+    "T6": "f0073c7e13b19f9065693771e56ef421af4da279",
+    "T7": "b49eb29563f4ec738956f861e2a2dadd2c88f52c"
   },
   "counters": {
     "repair_rounds": {},
