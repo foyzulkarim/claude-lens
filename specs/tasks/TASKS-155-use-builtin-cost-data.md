@@ -23,7 +23,7 @@ _The cases use these names. Each value is synthetic._
 
 ## Task T1: Price 1-hour cache writes in each computed cost
 
-> **Status:** in progress
+> **Status:** done
 > **Verification:** tdd
 > **Effort:** m
 > **Priority:** critical

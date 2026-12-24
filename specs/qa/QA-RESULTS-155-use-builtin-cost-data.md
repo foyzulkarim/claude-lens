@@ -50,3 +50,56 @@ _The steps are in [QA-BINDINGS-155-use-builtin-cost-data.md](./QA-BINDINGS-155-u
 - For the controls, only the steps that the row needs ran. The `curl` steps of several control apps ran in one shell call.
 - Before the checks, one probe start of the app showed the shape of the responses. Its files are in `probe/`. No row uses them.
 - Each control app stopped, and each worktree and temporary folder was removed.
+
+## Run a-0002 · station A · commit a7b1118 · complete
+
+> **Date:** 2026-12-24 · **Environment:** local · http://127.0.0.1:4571
+> **Evidence:** `.qa-evidence/a-0002/` _(local, not in git)_
+> **Video:** manifest `.qa-evidence/a-0002/videos/2026-12-24_11-26-02-223-95574/stop.json` · full `.qa-evidence/a-0002/videos/2026-12-24_11-26-02-223-95574/default/page@d2787362594845dc959709cea43e3998.webm` · clips `.qa-evidence/a-0002/videos/2026-12-24_11-26-02-223-95574/default/clips/C1.1-a-1-hour-write-has-the-same-cost-on-each-page.mp4`, `.qa-evidence/a-0002/videos/2026-12-24_11-26-02-223-95574/default/clips/C1.5-the-reported-cost-of-a-capture-file-does-not-change.mp4`, `.qa-evidence/a-0002/videos/2026-12-24_11-26-02-223-95574/default/clips/C1.5-the-reported-cost-of-a-capture-file-does-not-change-2.mp4`, `.qa-evidence/a-0002/videos/2026-12-24_11-26-02-223-95574/default/clips/C1.6-a-model-with-no-price.mp4`
+
+_The steps are in [QA-BINDINGS-155-use-builtin-cost-data.md](./QA-BINDINGS-155-use-builtin-cost-data.md). In the evidence folder: `steps.log` has the output and the exit code of each step other than the `curl` steps, also for the controls. `http/` has each response. `control-<name>.diff` has the change of each control. A "page control" changes only the client. The product files of a7b1118 are the same as those of 0007f83._
+
+| Row | Evidence | Status |
+|-----|----------|--------|
+| C1.1 / R1.1 | Step 5: 1 call, `timeline[0].cost` = 8. Steps 7 to 10, Session Detail page: one visible bar, title `Call 1 · 2026-07-14T00:00:01.000Z · $8.00 · turn 1`, visible "Peak" `$8.00`. Control `R1.1`: step 5 printed 5, exit 1. Page control `page-R1.1`: steps 8 and 10 read `$5.00`, exit 1. Step 5 still exited 0 | PASS |
+| C1.1 / R1.4 | Step 11: `header.costComputed` = 8. Steps 12 and 13: visible "Cost (computed)" `$8.00`. Step 14: Sessions list `items[0].costComputed` = 8. Steps 16 to 18: visible column "Cost" `$8.00`. Step 19: metrics total of the day = 8. Control `R1.4`: steps 11, 14 and 19 each printed 5, exit 1. Page control `page-R1.4`: steps 13 and 18 each read `$5.00`, exit 1. Steps 11, 14 and 19 still exited 0 | PASS |
+| C1.1 / R1.5 | Step 20: `timeline[0].cost` = 8. Steps 23 and 24: bar of call 1 with `$8.00`. Step 21: only turn 1, cost = 8. Steps 25 to 29: visible `$8.00` for turn 1 in the turn table and in "Per-turn cost". Control `R1.5`: steps 20 and 21 each printed 5, exit 1. Page control `page-R1.5`: steps 27 and 29 each read `$5.00`, exit 1, and step 21 still exited 0. Page control `page-R1.1`: step 24 read `$5.00`, exit 1, and step 20 still exited 0 | PASS |
+| C1.1 / R1.6 | Step 30: Turn Inspector data has only the call `msg_w`, cost = 8. Steps 32 to 34, Turn Inspector page: one visible call, visible turn cost `$8.00`. The page shows no cost for one call (see the run notes). Control `R1.6`: step 30 printed 5, exit 1. Page control `page-R1.6`: step 34 read `$5.00`, exit 1. Step 30 still exited 0 | PASS |
+| C1.2 / R1.2 | Step 3 on `http/C1.2-R1.2.json`: 1 call, `timeline[0].cost` = 5. Control: ran in a-0001 | PASS |
+| C1.2 / R1.3 | Step 4 on `http/C1.2-R1.3.json`: 1 call, `timeline[0].cost` = 6.8. Control: ran in a-0001 | PASS |
+| C1.2 / E1.1 | Step 5 on `http/C1.2-E1.1.json`: 1 call, `timeline[0].cost` = 5. Control: ran in a-0001 | PASS |
+| C1.2 / E2.1 | Step 6 on `http/C1.2-E2.1.json`: 1 call, `timeline[0].cost` = 6.8. Control: ran in a-0001 | PASS |
+| C1.2 / E2.2 | Step 7 on `http/C1.2-E2.2.json`: 1 call, `timeline[0].cost` = 8. Control: ran in a-0001 | PASS |
+| C1.2 / E2.3 | Step 8 on `http/C1.2-E2.3.json`: 1 call, `timeline[0].cost` = 5. Control: ran in a-0001 | PASS |
+| C1.2 / E2.4 | Step 9 on `http/C1.2-E2.4.json`: 1 call, `timeline[0].cost` = 6.8. Control: ran in a-0001 | PASS |
+| C1.2 / E2.5 | Step 10 on `http/C1.2-E2.5.json`: 1 call, `timeline[0].cost` = 0. Control: ran in a-0001 | PASS |
+| C1.2 / E2.6 | Step 11 on `http/C1.2-E2.6.json`: 1 call, `timeline[0].cost` = 6.8. Control: ran in a-0001 | PASS |
+| C1.2 / E2.7 | Step 12 on `http/C1.2-E2.7.json`: 1 call, `timeline[0].cost` = 5. Control: ran in a-0001 | PASS |
+| C1.2 / E1.3 | Step 13 on `http/C1.2-E1.3.json`: 1 call, `timeline[0].cost` = 5. Control: ran in a-0001 | PASS |
+| C1.2 / E2.10 | Step 14 on `http/C1.2-E2.10.json`: 1 call, `timeline[0].cost` = 6.800002 (expected 6.8000015, difference 0.0000005). Control: ran in a-0001 | PASS |
+| C1.3 / R1.8 | Step 6 on `http/C1.3-A.json`: 1 call, cost = 6. Control: ran in a-0001 | PASS |
+| C1.3 / R1.9 | Step 7 on `http/C1.3-B.json`: 1 call, cost = 1. Control: ran in a-0001 | PASS |
+| C1.3 / R1.12 | Steps 8 to 10: in `/api/config`, in each row of `/api/pricing` and in the saved `config.json`, each price has only `input`, `output`, `cacheRead`, `cacheCreate`. Control: ran in a-0001 | PASS |
+| C1.4 / R1.10 | Step 7: start A savings = 4, own model = 4. Step 8: start C savings = 5.9. Control: ran in a-0001 | PASS |
+| C1.4 / R1.11 | Steps 15 and 16: start B = 3.8000000000000007, start D = 3.8000000000000007. Control: ran in a-0001 | PASS |
+| C1.5 / R1.13 | Step 3: `header.costObserved` = 0.42. Step 5, Session Detail page: visible `$ observed`. Step 6: the page has no element with the amount of the observed cost (see the run notes). Steps 8 to 10, Sessions list page: visible column "Obs $" `$0.42`. Control `R1.13`: step 3 printed 8, exit 1. Page control `page-R1.13`: step 5 did not find `$ observed` and step 10 read `$8.00`, exit 1. Step 3 still exited 0 | PASS |
+| C1.6 / E6.1 | Step 3: 1 call on `claude-opus-9-9`, cost = 0. Steps 5 to 9, Session Detail page: visible model and 1 call. The bar of call 1 has the height 0. Its text and the visible "Peak" are `<$0.01`, the text of this page for 0 (see the run notes). Control `E6.1`: step 3 printed 8, exit 1. Step 10 still exited 0. Page control `page-E6.1` (0.005 more): step 7 found no bar with the height 0, exit 1. Page control `page-E6.1-opus`: step 7 failed in the same way and step 9 read `$8.00`, exit 1. Step 3 still exited 0 | PASS |
+| C1.6 / E6.2 | Step 10 on `http/C1.6-pricing.json`: `unpricedModels` contains `claude-opus-9-9`. Control `E6.2`: step 10 printed `false`, exit 1. Step 3 still exited 0 | PASS |
+| C1.7 / N2.1 | Step 1 printed the helper and the two tests, each to its own file. Step 3: the test passes on the revision. Step 5: the parser got one line, `claude-opus-5-5`, total 1M, 5-minute 0, 1-hour 1M, and the test priced its call: 8. Step 7, with a parser that loses the 1-hour count: `expected 5 to be close to 8`. Step 9, with the old price code: `expected 5 to be close to 8`. Controls: `N2.1` (only a cost above 0): steps 7 and 9 exit 1. `N2.1-own` (prices its own count): step 7 exit 1. `N2.1-model` (a different model in the line): step 5 exit 1. In each control, step 3 exited 0 | PASS |
+| C1.7 / N2.3 | Step 10: the test passes on the revision. Step 12: the parser got one line, `claude-opus-5-5`, total 1M, with no `cache_creation`, and the test priced its call: 5. Step 14, with a parser that loses the total write: `expected +0 to be close to 5`. Step 16, with 2M in the line: `expected 10 to be close to 5`. Controls: `N2.3` (only a cost above 0): step 16 exit 1. `N2.3-line` (the helper adds `cache_creation`): step 12 exit 1. `N2.3-own` (prices its own total): steps 14 and 16 exit 1. In each control, step 10 exited 0 | PASS |
+
+**Run notes**
+
+- Environment check: passed. The driver copies are the same as those of the skill. `env-check` read `.env.qa.local`, and no check needs a value from it. `git rev-parse HEAD` gave `a7b1118`, no tracked file outside `specs/` was changed, and `npm run build` ran in this checkout before each start. P0 to P3 passed.
+- C1.1, C1.5, C1.6 and C1.7 were bound again after their audit. C1.2, C1.3 and C1.4 are frozen and ran with no change. Their controls ran in a-0001, at their first `PASS`.
+- Shared `## Run setup` section: three helpers were added (`qa_test_text`, `qa_record`, `qa_recorded`), a paragraph about browser steps, and the text about controls was extended. No existing helper was changed.
+- C1.5 ran two times. In the first run, step 6 failed because its new selector also matched the label "Context (observed)", which is not a cost. This was an error in the new binding, not in the product. The step was corrected before the audit, and the full check ran again, after C1.6. The row uses the second run. The video has two parts with the ID C1.5.
+- After the runs, the `Guard:` text of C1.5 step 6 got a few more words. No command changed.
+- Turn Inspector does not show the cost of one call: a call has only its name, tool, and time or tokens (`client/src/pages/turn-inspector/Waterfall.tsx:100` to `:126`). The only cost on this page is the cost of the turn (`client/src/pages/turn-inspector/TurnSummary.tsx:47`). Step 30 of C1.1 has the call cost from the data.
+- The Session Detail page does not show the amount of the observed cost (`client/src/pages/session-detail/Header.tsx:69` to `:85`). It shows only `$ observed` and "Drift". Step 3 of C1.5 has the amount from the data. The Sessions list page shows the amount (`client/src/pages/sessions/SessionBrowser.tsx:128`).
+- The Session Detail page writes `<$0.01` for a cost of 0 (`client/src/pages/session-detail/format.ts:9`).
+- Suggestion, a product error that is not in the diff of T1 and not in a check: in C1.5, "Drift (computed vs observed)" shows `<$0.01`, but the difference is -$7.58. `formatCost` writes `<$0.01` for each negative value (`client/src/pages/session-detail/format.ts:9`). Screenshot: `.qa-evidence/a-0002/screens/C1.5-session-detail.png`.
+- For the controls, only the steps that the row needs ran. The `curl` steps of several control apps ran in one shell call. The page controls used a second driver with no window. Its videos are in `videos-controls/`.
+- Before the bindings were written, a probe ran the new helpers. Its files are in `probe/`. No row uses them.
+- Each control app stopped, and each worktree and temporary folder was removed.
+- Clips: C1.5: narration 5.4s is longer than the clip 2.885s — the end is cut. C1.6: narration 3.8s is longer than the clip 1.5s — the end is cut. C1.5: narration 5.4s is longer than the clip 1.886s — the end is cut.
