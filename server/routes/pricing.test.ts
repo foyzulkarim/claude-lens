@@ -7,6 +7,7 @@ import type { PricingResponse } from "../../shared/pricing-contract.js";
 import type { ApiCall } from "../../shared/types.js";
 import { buildApp } from "../app.js";
 import { parseTranscriptLines } from "../ingest/parse-transcript.js";
+import { assistantUsageLine } from "../ingest/transcript-lines.fixtures.js";
 import { effectivePricing } from "../metrics/measures.js";
 import { DEFAULT_PRICING_TABLE } from "../metrics/measures.js";
 import { buildPricingResponse } from "./pricing.js";
@@ -157,20 +158,13 @@ describe("GET /api/pricing (#150)", () => {
     store.resetSession("s1");
     expect((await getPricing()).unpricedModels).toEqual([]);
 
-    const line = JSON.stringify({
-      type: "assistant",
-      uuid: "u-msg_w",
+    const line = assistantUsageLine({
+      id: "msg_w",
       sessionId: "s1",
-      timestamp: "2026-07-14T00:00:01.000Z",
-      isSidechain: false,
-      message: {
-        id: "msg_w",
-        model: "claude-opus-9-9",
-        stop_reason: "end_turn",
-        usage: {
-          cache_creation_input_tokens: 1_000_000,
-          cache_creation: { ephemeral_1h_input_tokens: 1_000_000 },
-        },
+      model: "claude-opus-9-9",
+      usage: {
+        cache_creation_input_tokens: 1_000_000,
+        cache_creation: { ephemeral_1h_input_tokens: 1_000_000 },
       },
     });
     store.applyRecords("s1", parseTranscriptLines([line], new Set()));

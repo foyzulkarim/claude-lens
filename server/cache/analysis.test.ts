@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CacheLabQuery } from "../../shared/cache-lab-contract.js";
 import type { ApiCall, Turn } from "../../shared/types.js";
 import { parseTranscriptLines } from "../ingest/parse-transcript.js";
+import { assistantUsageLine } from "../ingest/transcript-lines.fixtures.js";
 import { DEFAULT_PRICING_TABLE, effectivePricing } from "../metrics/measures.js";
 import { type AnalysisInput, analyzeCacheLab } from "./analysis.js";
 
@@ -289,25 +290,18 @@ describe("analyzeCacheLab — cache write durations (#155)", () => {
   ): string {
     const { read = 0, write = 0, m5, h1 } = tokens;
     const hasDurations = m5 !== undefined || h1 !== undefined;
-    return JSON.stringify({
-      type: "assistant",
-      uuid: id,
-      sessionId: "11111111-1111-4111-8111-111111111111",
+    return assistantUsageLine({
+      id,
       timestamp: `2026-07-14T10:${minute}:00.000Z`,
-      isSidechain: false,
-      message: {
-        id,
-        model,
-        stop_reason: "end_turn",
-        usage: {
-          input_tokens: 0,
-          output_tokens: 0,
-          cache_read_input_tokens: read,
-          cache_creation_input_tokens: write,
-          ...(hasDurations
-            ? { cache_creation: { ephemeral_5m_input_tokens: m5, ephemeral_1h_input_tokens: h1 } }
-            : {}),
-        },
+      model,
+      usage: {
+        input_tokens: 0,
+        output_tokens: 0,
+        cache_read_input_tokens: read,
+        cache_creation_input_tokens: write,
+        ...(hasDurations
+          ? { cache_creation: { ephemeral_5m_input_tokens: m5, ephemeral_1h_input_tokens: h1 } }
+          : {}),
       },
     });
   }

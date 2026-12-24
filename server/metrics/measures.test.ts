@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ApiCall, Session, Turn } from "../../shared/types.js";
 import { parseTranscriptLines } from "../ingest/parse-transcript.js";
+import { assistantUsageLine } from "../ingest/transcript-lines.fixtures.js";
 import {
   computeMeasure,
   DEFAULT_PRICING_TABLE,
@@ -106,18 +107,10 @@ interface CacheWriteUsageLine {
 
 /** Parses one synthetic assistant line, so the test covers the transcript-to-price path. */
 function parsedCall(usage: CacheWriteUsageLine, model = "claude-opus-5-5"): ApiCall {
-  const line = JSON.stringify({
-    type: "assistant",
-    uuid: "u-msg_w",
-    sessionId: "11111111-1111-4111-8111-111111111111",
-    timestamp: "2026-07-14T00:00:01.000Z",
-    isSidechain: false,
-    message: {
-      id: "msg_w",
-      model,
-      stop_reason: "end_turn",
-      usage: { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, ...usage },
-    },
+  const line = assistantUsageLine({
+    id: "msg_w",
+    model,
+    usage: { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, ...usage },
   });
   return force(parseTranscriptLines([line], new Set()).calls[0], "the line gave no call");
 }
