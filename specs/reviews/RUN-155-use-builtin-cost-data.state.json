@@ -15,7 +15,7 @@
     "kind": "",
     "tasks": [],
     "start_commit": "755b24773857748c48a53be9ef21ddd834af2d86",
-    "state": "started"
+    "state": "completed"
   },
   "queue": [],
   "failed": {},
@@ -32,7 +32,7 @@
   "counters": {
     "repair_rounds": {},
     "gate_failures": 0,
-    "review_fix_rounds": 0,
+    "review_fix_rounds": 1,
     "env_retries": 0
   },
   "gate": {
@@ -67,7 +67,7 @@
   "verdict_gate": false,
   "final": false,
   "next": {
-    "station": "D",
+    "station": "B",
     "kind": "",
     "tasks": [],
     "note": ""
