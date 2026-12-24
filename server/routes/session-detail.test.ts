@@ -4,11 +4,13 @@ import { join } from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ApiCall, TokenUsage } from "../../shared/types.js";
-import type {
-  ParseTranscriptResult,
-  PromptTextRecord,
-  ToolResultBytesRecord,
+import {
+  type ParseTranscriptResult,
+  type PromptTextRecord,
+  parseTranscriptLines,
+  type ToolResultBytesRecord,
 } from "../ingest/parse-transcript.js";
+import { buildRuntimeMetadata } from "../runtime.js";
 import { Store } from "../store/store.js";
 import { registerSessionDetailRoute } from "./session-detail.js";
 
@@ -56,6 +58,37 @@ function batch(calls: ApiCall[], prompts: PromptTextRecord[] = []): ParseTranscr
   };
 }
 
+/** Transcript lines of a session with one prompt and one 1M-token, 1-hour cache write (#155). */
+const WRITE_1H_SESSION = "11111111-1111-4111-8111-111111111111";
+const WRITE_1H_LINES = [
+  JSON.stringify({
+    type: "user",
+    sessionId: WRITE_1H_SESSION,
+    promptId: "p1",
+    timestamp: "2026-07-14T00:00:00.000Z",
+    message: { role: "user", content: "go" },
+  }),
+  JSON.stringify({
+    type: "assistant",
+    uuid: "u-msg_w",
+    sessionId: WRITE_1H_SESSION,
+    timestamp: "2026-07-14T00:00:01.000Z",
+    isSidechain: false,
+    message: {
+      id: "msg_w",
+      model: "claude-opus-5-5",
+      stop_reason: "end_turn",
+      usage: {
+        input_tokens: 0,
+        output_tokens: 0,
+        cache_read_input_tokens: 0,
+        cache_creation_input_tokens: 1_000_000,
+        cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 1_000_000 },
+      },
+    },
+  }),
+];
+
 beforeEach(async () => {
   store = new Store({
     debounceMs: 0,
@@ -71,6 +104,21 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await app.close();
+});
+
+describe("GET /api/sessions/:id — call cost (#155)", () => {
+  it("prices a 1-hour cache write at 2x input", async () => {
+    store.updatePricing(buildRuntimeMetadata());
+    store.applyRecords(WRITE_1H_SESSION, parseTranscriptLines(WRITE_1H_LINES, new Set()));
+    store.flushAll();
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/api/sessions/${WRITE_1H_SESSION}`,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().timeline[0].cost).toBeCloseTo(8, 6);
+  });
 });
 
 describe("GET /api/sessions/:id — known resource", () => {

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WsServerMessage } from "../../shared/ws-protocol.js";
+import { buildRuntimeMetadata } from "../runtime.js";
 import type { IngestPipeline } from "./pipeline.js";
 import { startIngest } from "./pipeline.js";
 
@@ -379,6 +380,101 @@ function sidechainLine(sessionId: string, messageId: string, timestamp: string, 
     },
   });
 }
+
+describe("startIngest — session cost with 1-hour cache writes (#155)", () => {
+  const sessionId = "11111111-1111-4111-8111-111111111111";
+
+  /** A 1M-token `claude-opus-5-5` cache write, all with one duration. */
+  function cacheWriteLine(messageId: string, timestamp: string, duration: "5m" | "1h"): string {
+    return JSON.stringify({
+      type: "assistant",
+      uuid: `u-${messageId}`,
+      sessionId,
+      timestamp,
+      isSidechain: false,
+      message: {
+        id: messageId,
+        model: "claude-opus-5-5",
+        stop_reason: "end_turn",
+        usage: {
+          input_tokens: 0,
+          output_tokens: 0,
+          cache_read_input_tokens: 0,
+          cache_creation_input_tokens: 1_000_000,
+          cache_creation: {
+            ephemeral_5m_input_tokens: duration === "5m" ? 1_000_000 : 0,
+            ephemeral_1h_input_tokens: duration === "1h" ? 1_000_000 : 0,
+          },
+        },
+      },
+    });
+  }
+
+  const prompt = userLine(sessionId, "p1", "2026-07-14T00:00:00.000Z", "go");
+  const write1h = cacheWriteLine("msg_w", "2026-07-14T00:00:01.000Z", "1h");
+
+  /** Runs the pipeline once with the shipped prices over one session's files. */
+  async function ingestSession(transcriptLines: string[], costLines: string[] = []) {
+    const claudeDir = await makeTmpDir();
+    const projectDir = join(claudeDir, "projects", "alpha");
+    await mkdir(projectDir, { recursive: true });
+    await writeFile(
+      join(projectDir, `${sessionId}.jsonl`),
+      `${transcriptLines.join("\n")}\n`,
+      "utf8",
+    );
+    if (costLines.length > 0) {
+      await writeFile(
+        join(projectDir, `${sessionId}.cost.jsonl`),
+        `${costLines.join("\n")}\n`,
+        "utf8",
+      );
+    }
+    const pipeline = track(
+      startIngest(
+        {
+          roots: [{ path: join(claudeDir, "projects") }],
+          claudeDir,
+          fastIntervalMs: 50,
+          slowIntervalMs: 5000,
+        },
+        { onInvalidate: () => {}, debounceMs: 30, metadata: buildRuntimeMetadata() },
+      ),
+    );
+    await pipeline.whenSettled();
+    pipeline.store.flushAll();
+    return pipeline.store.getSession(sessionId);
+  }
+
+  it("prices a 1-hour write at 2x input in the session cost", async () => {
+    const session = await ingestSession([prompt, write1h]);
+    expect(session?.costComputed).toBeCloseTo(8, 6);
+  });
+
+  it("adds the 1-hour and the 5-minute call costs in the session cost", async () => {
+    const session = await ingestSession([
+      prompt,
+      write1h,
+      cacheWriteLine("msg_5m", "2026-07-14T00:00:02.000Z", "5m"),
+    ]);
+    expect(session?.costComputed).toBeCloseTo(13, 6);
+  });
+
+  it("does not change the cost that a capture file reports", async () => {
+    const session = await ingestSession(
+      [prompt, write1h],
+      [
+        JSON.stringify({
+          session_id: sessionId,
+          timestamp: "2026-07-14T00:00:02.000Z",
+          cost_delta_usd: 0.42,
+          cumulative_cost_usd: 0.42,
+        }),
+      ],
+    );
+    expect(session?.costObserved).toBeCloseTo(0.42, 6);
+  });
+});
 
 describe("startIngest — sub-agent transcripts route to the parent session (#113)", () => {
   it("folds subagents/agent-*.jsonl into the parent, creating no phantom session", async () => {
