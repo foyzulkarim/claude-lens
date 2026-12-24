@@ -282,3 +282,73 @@ _The steps are in [QA-BINDINGS-155-use-builtin-cost-data.md](./QA-BINDINGS-155-u
 - Each control app and each driver stopped, and each worktree and temporary folder was removed.
 - `npm run verify` and `npm run test:e2e` did not run. They belong to station B.
 - Clips: C1.5: narration 5.4s is longer than the clip 1.893s — the end is cut. C1.6: narration 3.8s is longer than the clip 1.387s — the end is cut. C4.1: narration 6.2s is longer than the clip 3.45s — the end is cut. C4.3: narration 4.7s is longer than the clip 2.774s — the end is cut. C4.4: narration 5.0s is longer than the clip 2.515s — the end is cut.
+
+## Run a-0007 · station A · commit cab98fd · complete
+
+> **Date:** 2026-12-24 · **Environment:** local · http://127.0.0.1:4571
+> **Evidence:** `.qa-evidence/a-0007/` _(local, not in git)_
+> **Video:** manifest `.qa-evidence/a-0007/videos/2026-12-24_12-49-43-43-52755/stop.json` · full `.qa-evidence/a-0007/videos/2026-12-24_12-49-43-43-52755/default/page@4d88dc5bcaab23c272a47b5dd1c4b624.webm` · clips `.qa-evidence/a-0007/videos/2026-12-24_12-49-43-43-52755/default/clips/C1.1-a-1-hour-write-has-the-same-cost-on-each-page.mp4`, `.qa-evidence/a-0007/videos/2026-12-24_12-49-43-43-52755/default/clips/C1.5-the-reported-cost-of-a-capture-file-does-not-change.mp4`, `.qa-evidence/a-0007/videos/2026-12-24_12-49-43-43-52755/default/clips/C1.6-a-model-with-no-price.mp4`, `.qa-evidence/a-0007/videos/2026-12-24_12-49-43-43-52755/default/clips/C4.1-the-final-line-gives-the-usage-and-the-call-is-counted-one-time.mp4`, `.qa-evidence/a-0007/videos/2026-12-24_12-49-43-43-52755/default/clips/C4.2-which-line-is-final.mp4`, `.qa-evidence/a-0007/videos/2026-12-24_12-49-43-43-52755/default/clips/C4.3-the-tool-uses-stay-those-of-the-first-line.mp4`, `.qa-evidence/a-0007/videos/2026-12-24_12-49-43-43-52755/default/clips/C4.4-the-cost-uses-the-durations-of-the-final-line.mp4`, `.qa-evidence/a-0007/videos/2026-12-24_12-49-43-43-52755/default/clips/C4.5-lines-with-no-usage-data.mp4`
+
+_The steps are in [QA-BINDINGS-155-use-builtin-cost-data.md](./QA-BINDINGS-155-use-builtin-cost-data.md). In the evidence folder: `steps.log` has the output and the exit code of each step other than the `curl` steps, also for the controls. For a `curl` step of the checks, the verifier added a line with the exit code by hand. `http/` has each response. `control-<name>.diff` has the change of each control. "Page" is the Session Detail page, if the row does not name a different page._
+
+| Row | Evidence | Status |
+|-----|----------|--------|
+| C1.1 / R1.1 | Step 5: 1 call, `timeline[0].cost` = 8. Steps 7 to 10, Session Detail page: one visible bar, title `Call 1 · 2026-07-14T00:00:01.000Z · $8.00 · turn 1`, visible "Peak" `$8.00`. Controls: ran in a-0002 | PASS |
+| C1.1 / R1.4 | Step 11: `header.costComputed` = 8. Steps 12 and 13: visible "Cost (computed)" `$8.00`. Step 14: Sessions list `items[0].costComputed` = 8. Steps 16 to 18: visible column "Cost" `$8.00`. Step 19: metrics total of the day = 8. Controls: ran in a-0002 | PASS |
+| C1.1 / R1.5 | Step 20: `timeline[0].cost` = 8. Steps 23 and 24: bar of call 1 with `$8.00`. Step 21: only turn 1, cost = 8. Steps 25 to 29: visible `$8.00` for turn 1 in the turn table and in "Per-turn cost". Controls: ran in a-0002 | PASS |
+| C1.1 / R1.6 | Step 30: Turn Inspector data has only the call `msg_w`, cost = 8. Steps 32 to 34, Turn Inspector page: one visible call, visible turn cost `$8.00`. Controls: ran in a-0002 | PASS |
+| C1.2 / R1.2 | Step 3 on `http/C1.2-R1.2.json`: 1 call, `timeline[0].cost` = 5. Control: ran in a-0001 | PASS |
+| C1.2 / R1.3 | Step 4 on `http/C1.2-R1.3.json`: 1 call, `timeline[0].cost` = 6.8. Control: ran in a-0001 | PASS |
+| C1.2 / E1.1 | Step 5 on `http/C1.2-E1.1.json`: 1 call, `timeline[0].cost` = 5. Control: ran in a-0001 | PASS |
+| C1.2 / E2.1 | Step 6 on `http/C1.2-E2.1.json`: 1 call, `timeline[0].cost` = 6.8. Control: ran in a-0001 | PASS |
+| C1.2 / E2.2 | Step 7 on `http/C1.2-E2.2.json`: 1 call, `timeline[0].cost` = 8. Control: ran in a-0001 | PASS |
+| C1.2 / E2.3 | Step 8 on `http/C1.2-E2.3.json`: 1 call, `timeline[0].cost` = 5. Control: ran in a-0001 | PASS |
+| C1.2 / E2.4 | Step 9 on `http/C1.2-E2.4.json`: 1 call, `timeline[0].cost` = 6.8. Control: ran in a-0001 | PASS |
+| C1.2 / E2.5 | Step 10 on `http/C1.2-E2.5.json`: 1 call, `timeline[0].cost` = 0. Control: ran in a-0001 | PASS |
+| C1.2 / E2.6 | Step 11 on `http/C1.2-E2.6.json`: 1 call, `timeline[0].cost` = 6.8. Control: ran in a-0001 | PASS |
+| C1.2 / E2.7 | Step 12 on `http/C1.2-E2.7.json`: 1 call, `timeline[0].cost` = 5. Control: ran in a-0001 | PASS |
+| C1.2 / E1.3 | Step 13 on `http/C1.2-E1.3.json`: 1 call, `timeline[0].cost` = 5. Control: ran in a-0001 | PASS |
+| C1.2 / E2.10 | Step 14 on `http/C1.2-E2.10.json`: 1 call, `timeline[0].cost` = 6.800002 (expected 6.8000015, difference 0.0000005). Control: ran in a-0001 | PASS |
+| C1.3 / R1.8 | Step 6 on `http/C1.3-A.json`: 1 call, cost = 6. Control: ran in a-0001 | PASS |
+| C1.3 / R1.9 | Step 7 on `http/C1.3-B.json`: 1 call, cost = 1. Control: ran in a-0001 | PASS |
+| C1.3 / R1.12 | Steps 8 to 10: in `/api/config`, in each row of `/api/pricing` and in the saved `config.json`, each price has only `input`, `output`, `cacheRead`, `cacheCreate`. Control: ran in a-0001 | PASS |
+| C1.4 / R1.10 | Step 7: start A savings = 4, own model = 4. Step 8: start C savings = 5.9. Control: ran in a-0001 | PASS |
+| C1.4 / R1.11 | Steps 15 and 16: start B = 3.8000000000000007, start D = 3.8000000000000007. Control: ran in a-0001 | PASS |
+| C1.5 / R1.13 | Step 3: `header.costObserved` = 0.42. Step 5, Session Detail page: visible `$ observed`. Step 6: no other observed value on the page. Steps 8 to 10, Sessions list page: visible column "Obs $" `$0.42`. Controls: ran in a-0002 | PASS |
+| C1.6 / E6.1 | Step 3: 1 call on `claude-opus-9-9`, cost = 0. Steps 5 to 9, Session Detail page: visible model and 1 call. The bar of call 1 has the height 0. Its text and the visible "Peak" are `<$0.01`, the text of this page for 0. Controls: ran in a-0002 | PASS |
+| C1.6 / E6.2 | Step 10 on `http/C1.6-pricing.json`: `unpricedModels` contains `claude-opus-9-9`. Controls: ran in a-0002 | PASS |
+| C1.7 / N2.1 | Step 3: the test passes on the revision. Step 5: the parser got one line, `claude-opus-5-5`, total 1M, 5-minute 0, 1-hour 1M, and the test priced its call: 8. Step 7, with a parser that loses the 1-hour count, and step 9, with the old price code: `expected 5 to be close to 8`. Controls: ran in a-0002 | PASS |
+| C1.7 / N2.3 | Step 10: the test passes on the revision. Step 12: the parser got one line, total 1M, with no `cache_creation`, and the test priced its call: 5. Step 14, with a parser that loses the total write: `expected +0 to be close to 5`. Step 16, with 2M in the line: `expected 10 to be close to 5`. Controls: ran in a-0002 | PASS |
+| C4.1 / R3.1 | Step 3 on `http/C4.1-detail.json`: output tokens of turn 1 = 500, of the session = 500, tokens of the first call = 500. Steps 5 and 6, page: visible "Output" `500`. Controls: ran in a-0006 | PASS |
+| C4.1 / R3.2 | Step 7: `callCount` = 1, 1 call in the timeline, 1 call in turn 1. Steps 8 and 9, page: visible "Calls" `1`. Controls: ran in a-0006 | PASS |
+| C4.1 / R3.3 | Step 10 on `http/C4.1-health.json`: `dedup.duplicates` = 1. Steps 12 and 13, Data Health page: visible "Duplicates" `1`. Controls: ran in a-0006 | PASS |
+| C4.1 / R3.7 | Step 14: each output count is a number and is not 501. Steps 3 and 6: the data and the page have exactly 500. Controls: ran in a-0006 | PASS |
+| C4.1 / R3.8 | Step 15: `timeline[0].timestamp` = `2026-07-14T00:00:01.000Z`. Steps 17 and 18, page: one visible bar, title `Call 1 · 2026-07-14T00:00:01.000Z · $0.01 · turn 1`. Controls: ran in a-0006 | PASS |
+| C4.2 / R3.4 | Steps 3 and 4 on `http/C4.2-1.json`: 1 call, 20 input and 500 output tokens. Steps 6 to 9, page: visible `20` and `500`. Controls: ran in a-0006 | PASS |
+| C4.2 / R3.5 | Steps 10 and 11 on `http/C4.2-2.json`: 1 call, 500 output and 0 input tokens. Steps 13 to 16, page: visible `500` and `0`. Controls: ran in a-0006 | PASS |
+| C4.2 / R3.6 | Steps 17 and 18 on `http/C4.2-3.json`: 1 call, 20 input and 500 output tokens. Steps 20 to 23, page: visible `20` and `500`. Controls: ran in a-0006 | PASS |
+| C4.2 / R3.11 | Steps 24 and 25 on `http/C4.2-4.json`: 1 call, 500 output and 0 input tokens. Steps 27 to 30, page: visible `500` and `0`. Controls: ran in a-0006 | PASS |
+| C4.2 / R3.13 | Step 31 on `http/C4.2-health.json`: `dedup.duplicates` = 6. Steps 33 and 34, Data Health page: visible "Duplicates" `6`. Controls: ran in a-0006 | PASS |
+| C4.2 / E4.1 | Steps 35 and 36 on `http/C4.2-5.json`: 1 call, 300 output and 0 input tokens. Steps 38 to 41, page: visible `300` and `0`. Controls: ran in a-0006 | PASS |
+| C4.3 / R3.9 | Step 3: the session has 500 output tokens, so the app used the line with the tool. Step 4 on `http/C4.3-turn.json`: only the call `msg_r`, tools = `[]`. Step 5 on `http/C4.3-detail.json`: turn tools, tool mix and tool timeline = `[]`. Steps 7 to 9, Turn Inspector page: one visible call with `—`. Steps 11 to 17, Session Detail page: visible `No tool calls recorded.` and `No tool events.`, and an empty visible cell "tools". Controls: ran in a-0006 | PASS |
+| C4.4 / R3.10 | Step 3 on `http/C4.4-1.json`: 1 call, `timeline[0].cost` = 8.01. Steps 5 to 8, page: one visible bar with `$8.01`, visible "Peak" `$8.01`. Controls: ran in a-0006 | PASS |
+| C4.4 / R3.12 | Step 9 on `http/C4.4-2.json`: 1 call, `timeline[0].cost` = 5.01. Steps 11 to 14, page: one visible bar with `$5.01`, visible "Peak" `$5.01`. Controls: ran in a-0006 | PASS |
+| C4.5 / E8.1 | Step 3: the input lines have, or do not have, the usage data that the check names. Steps 4 and 5 on `http/C4.5-1.json`: 500 output and 0 input tokens, 1 call. Steps 7 to 12, page: visible `0`, `500` and `1`. Control `C4.5-replace`: steps 4 and 10 read 0, each exit 1. The other 44 steps still exited 0, so it breaks only this row. Additional control `page-C4.5`: steps 8, 10 and 12 read `1`, `501` and `2`, each exit 1. Each data step still exited 0 | PASS |
+| C4.5 / E8.2 | Steps 13 and 14 on `http/C4.5-2.json`: 10 input and 0 output tokens, 1 call. Steps 16 to 21, page: visible `10`, `0` and `1`. New control `C4.5-zero`: steps 13 and 17 read 0, each exit 1. The other 44 steps still exited 0, also steps 40 and 44 (E8.5), so it breaks only this row. Additional control `page-C4.5`: steps 17, 19 and 21 read `11`, `1` and `2`, each exit 1 | PASS |
+| C4.5 / E8.3 | Steps 22 and 23 on `http/C4.5-3.json`: 500 output and 0 input tokens, 1 call. Steps 25 to 30, page: visible `0`, `500` and `1`. Control `C4.5-stays`: steps 22 and 28 read 0, each exit 1. The other 44 steps still exited 0, so it breaks only this row. Additional control `page-C4.5`: steps 26, 28 and 30 read `1`, `501` and `2`, each exit 1 | PASS |
+| C4.5 / E8.4 | Steps 31 and 32 on `http/C4.5-4.json`: 1 call, 0 input and 0 output tokens. Steps 34 to 39, page: visible `0`, `0` and `1`. Control `C4.5-two`: steps 31 and 39 read 2, each exit 1. The other 44 steps still exited 0. Control `C4.5-one`: steps 32, 35 and 37 read 1, each exit 1. The other 43 steps still exited 0. Each of the two breaks only this row. Additional control `page-C4.5`: steps 35, 37 and 39 read `1`, `1` and `2`, each exit 1 | PASS |
+| C4.5 / E8.5 | Steps 40 and 41 on `http/C4.5-5.json`: 10 input and 0 output tokens, 1 call. Steps 43 to 48, page: visible `10`, `0` and `1`. Control `C4.5-absent`: steps 40 and 44 read 0, each exit 1. The other 44 steps still exited 0, so it breaks only this row. Additional control `page-C4.5`: steps 44, 46 and 48 read `11`, `1` and `2`, each exit 1 | PASS |
+| C4.6 / N2.2 | Step 1 printed the test. Step 3: the test passes on the revision. Step 5: the parser got two lines for `msg_r` on `claude-opus-5-5`, at `00:00:01.000Z` with no stop reason and 1 output token, and at `00:00:02.000Z` with `end_turn` and 500 output tokens. No other count is above 0. Step 7, with the parser of the merge base `e7869aa`: `AssertionError: expected 1 to be 500 // Object.is equality`. Controls: ran in a-0006 | PASS |
+
+**Run notes**
+
+- The audit rejected the binding of C4.5 in a-0006, because the row C4.5 / E8.2 had no control that breaks only that row. This run wrote the binding again. The control `C4.5-zero` is new. The texts of the other controls now name each step that fails, also on the page. No step, assertion or other control command changed. When this section was written, the audit of the new binding was pending.
+- For C4.5, steps 3 to 48 (46 steps) ran against each of the seven control apps, on the data and on the page. A count of "other steps" in a row is a count of these 46 steps.
+- The other T1 and T4 bindings are frozen. They ran as they are, and their controls did not run again.
+- Environment check: passed. The driver copies are the same as those of the skill. `env-check` found nothing missing, and no check needs a value from the env file. `git rev-parse HEAD` gave `cab98fd`, no tracked file outside `specs/` was changed, and `npm run build` ran in this checkout before each start. P0 to P3 passed.
+- The precondition script ran two times by mistake. Its second call started no second app: only one app process was present, on port 4571.
+- T1 and T4 have no `console-errors` step. The command ran as information in each check with a browser step. It showed one error `404 (Not Found)` in C4.3 and one in C4.4, and no error in the other checks. `network-sessions.json` shows the source: the page of the previous check was still open, and it asked the app of the next check for the session of the previous check (`00000425-…` in C4.3, `00000431-…` in C4.4). Each request of the browser for a session of the check itself got the status 200.
+- The control apps used drivers with no window. Their videos are in `videos-controls/`. The `curl` steps of the seven control apps ran in one shell call.
+- Each app and each driver stopped, and each worktree and temporary folder was removed.
+- `npm run verify` and `npm run test:e2e` did not run. They belong to station B.
+- Clips: C1.5: narration 5.4s is longer than the clip 1.983s — the end is cut. C1.6: narration 3.8s is longer than the clip 1.578s — the end is cut. C4.1: narration 6.2s is longer than the clip 3.46s — the end is cut. C4.3: narration 4.7s is longer than the clip 2.74s — the end is cut. C4.4: narration 5.0s is longer than the clip 2.476s — the end is cut.
