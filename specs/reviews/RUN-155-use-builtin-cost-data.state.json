@@ -15,7 +15,7 @@
     "kind": "",
     "tasks": [],
     "start_commit": "759f97c7b1163cc36578c3e63ac3df904e548367",
-    "state": "started"
+    "state": "completed"
   },
   "queue": [],
   "failed": {},
@@ -41,9 +41,16 @@
     "suite_failed": false
   },
   "review": {
-    "commit": null,
-    "report": null,
-    "open": [],
+    "commit": "36c88850b929f20da9fbf51ebcc596cd29dd6bcf",
+    "report": "specs/reviews/CODE-REVIEW-PIPELINE-155-use-builtin-cost-data-2026-12-24-1612.md",
+    "reports": [
+      "specs/reviews/CODE-REVIEW-PIPELINE-155-use-builtin-cost-data-2026-12-24-1612.md"
+    ],
+    "open": [
+      "F1",
+      "F2",
+      "F3"
+    ],
     "unusable": false
   },
   "done_at": {
@@ -60,7 +67,7 @@
   "verdict_gate": false,
   "final": false,
   "next": {
-    "station": "C",
+    "station": "D",
     "kind": "",
     "tasks": [],
     "note": ""
