@@ -469,3 +469,29 @@ _The steps are in [QA-BINDINGS-155-use-builtin-cost-data.md](./QA-BINDINGS-155-u
 - Each app and each driver stopped, and each worktree and temporary folder was removed.
 - Suggestion for a later plan, not a change of status: in C5.7, session C has the highest output count in the first of its two later lines. So code that keeps the first later line of a read also passes E3.9. The order 200 and then 500 would find it.
 - `npm run verify` and `npm run test:e2e` did not run. They belong to station B.
+
+## Run a-0010 · station A · commit 60da205 · stopped
+
+> **Date:** 2026-12-24 · **Environment:** local · http://127.0.0.1:4571
+> **Evidence:** `.qa-evidence/a-0010/` _(local, not in git)_
+> **Video:** manifest `.qa-evidence/a-0010/videos/2026-12-24_14-32-00-982-59080/stop.json` · full `.qa-evidence/a-0010/videos/2026-12-24_14-32-00-982-59080/default/page@a9b327e346ec7e738f5b87802bee1ec0.webm` · clips `.qa-evidence/a-0010/videos/2026-12-24_14-32-00-982-59080/default/clips/C6.1-the-price-editor-names-the-5-minute-price-final-run.mp4`
+
+_The steps are in [QA-BINDINGS-155-use-builtin-cost-data.md](./QA-BINDINGS-155-use-builtin-cost-data.md). In the evidence folder: `steps.log` has the output and the exit code of each step other than the `curl` steps, also for the controls. For a `curl` step of the check, the verifier added a line with the exit code by hand. `http/` has each response. `input/` has the transcripts. `control-<name>.diff` has the change of each control._
+
+| Row | Evidence | Status |
+|-----|----------|--------|
+| C6.1 / R5.1 | Steps 7 to 10 on the Settings page: the heading `Cache write (5m)` is visible, and in each of the 19 rows one visible input has this label. Step 11: the four inputs of `claude-opus-5-5` have `4`, `20`, `0.2` and `5`. Step 12: no label is "Cache write" alone. Steps 15 to 21: 3, 15, 0.30 and 1 entered, `PUT /api/config` gave `200`. Steps 24 and 25, after a new page load: the label is in each row, and the inputs have `3`, `15`, `0.3` and `1`. Step 27 on `http/C6.1-saved-config.json`: the same four prices are saved. Step 28 on `http/C6.1-saved-B.json`: 1 call, cost = 1. Session Detail page: visible `$1.00`. Control `C6.1-heading`: steps 7, 10, 12 and 24 each exit 1, the other 32 steps still exit 0. It breaks only this row. Control `C6.1-value`: steps 11 and 25 each exit 1, the other 34 steps still exit 0. It breaks only this row. Control `C6.1-field`: steps 25, 27, 28, 31 and 33 each exit 1, the other 31 steps still exit 0. It breaks only this row. Control `C6.1-cost`: steps 28, 31 and 33 each exit 1, the other 33 steps still exit 0. It breaks only this row. Control `C6.1-page`: steps 31 and 33 each exit 1, the other 34 steps still exit 0. It breaks only this row. Control `C6.1-unpriced`: steps 9, 10, 12, 13, 24 and 36 each exit 1, the other 30 steps still exit 0. It breaks both rows. Control `C6.1-old`: steps 7, 8, 9, 10, 11, 12, 13, 18, 23, 24, 25, 27, 28, 31, 33 and 36 each exit 1, the other 20 steps still exit 0. It breaks both rows. | PASS |
+| C6.1 / R5.2 | Step 13 before the save and step 36 after it: each of the 19 rows has exactly 4 form controls, the visible inputs Input, Output, Cache read and Cache write (5m). Steps 14 and 37: outside the rows, the editor has only the text input `model name`, and no text or label names 1 hour. Control `C6.1-fifth`: steps 13, 14, 36 and 37 each exit 1, the other 32 steps still exit 0. It breaks only this row. Control `C6.1-outside`: steps 14 and 37 each exit 1, the other 34 steps still exit 0. It breaks only this row. Control `C6.1-three`: steps 13 and 36 each exit 1, the other 34 steps still exit 0. It breaks only this row. | PASS |
+
+**Run notes**
+
+- This run wrote the binding C6.1 and ran it. When this section was written, its audit was pending. The task prompt named only T6, so the frozen bindings of T1 to T5 did not run.
+- Environment check: passed. The driver copies are the same as those of the skill. `env-check` found nothing missing. `git rev-parse HEAD` gave `60da205`, no tracked file outside `specs/` was changed, and `npm run build` ran in this checkout before each start. P0 to P3 passed.
+- The check ran two times, and each step passed both times. After the first run, two things changed in the binding. Step 20 now also waits until the button "Save" is enabled again. Step 24 is new: it reads the label of each row after the page load. The table is about the second run. The responses of the first run are in `http-first-run/`.
+- A count of "other steps" is a count of the 36 steps of the check that are not `curl` steps. `tools/control-results.json` has the numbers.
+- The pass rule of R5.2 names the label "Cache write (5m)", so a control that changes the name of an input breaks both rows. Each row also has controls that break only that row.
+- T6 has `Verification: tdd`, so the binding has no `console-errors` step. The command ran as information, and it showed no error.
+- The video has two segments with the ID C6.1. The last one, `(final run)`, is the run of this table. The control apps used drivers with no window. Their videos are in `videos-controls/`. The `curl` steps of the control apps used one URL with a range of ports, and the files then got the names of the controls.
+- No new helper was necessary. The page steps that read each row use the driver command `eval`, which fails when the page is wrong, because no other driver command compares a list of elements or reads the current value of an input.
+- Each app and each driver stopped, and each worktree and temporary folder was removed.
+- `npm run verify` and `npm run test:e2e` did not run. They belong to station B.
