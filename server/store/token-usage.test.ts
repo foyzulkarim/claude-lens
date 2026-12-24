@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TokenUsage } from "../../shared/types.js";
-import { splitCacheWrite } from "./token-usage.js";
+import { selectFinalUsage, splitCacheWrite, type UsageReading } from "./token-usage.js";
 
 function usage(cacheCreateTokens: number, cacheCreate1h?: number): TokenUsage {
   return {
@@ -39,5 +39,30 @@ describe("splitCacheWrite (#155 A1)", () => {
         tokens1h: 0,
       });
     }
+  });
+});
+
+describe("selectFinalUsage (#155 A6)", () => {
+  function reading(outputTokens: number, usageMissing?: boolean): UsageReading {
+    return { usage: { ...usage(0), outputTokens }, usageMissing };
+  }
+
+  it("selects the higher output count in either read order", () => {
+    const partial = reading(1);
+    const final = reading(500);
+    expect(selectFinalUsage(partial, final)).toBe(final);
+    expect(selectFinalUsage(final, partial)).toBe(final);
+  });
+
+  it("selects the later line when the counts are equal", () => {
+    const later = reading(500);
+    expect(selectFinalUsage(reading(500), later)).toBe(later);
+  });
+
+  it("never selects a line with no usage record over a line that has one", () => {
+    const measuredZero = reading(0);
+    const missing = reading(0, true);
+    expect(selectFinalUsage(measuredZero, missing)).toBe(measuredZero);
+    expect(selectFinalUsage(missing, measuredZero)).toBe(measuredZero);
   });
 });

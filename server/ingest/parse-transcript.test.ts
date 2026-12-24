@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { DEFAULT_PRICING_TABLE, priceCall } from "../metrics/measures.js";
+import { Store } from "../store/store.js";
 import { type ParsedLine, parseTranscriptLine, parseTranscriptLines } from "./parse-transcript.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -200,6 +202,219 @@ describe("parseTranscriptLine — dedupe", () => {
     const batch = parseTranscriptLines([line, line], new Set());
     expect(batch.calls).toHaveLength(1);
     expect(batch.duplicateCount).toBe(1);
+  });
+});
+
+describe("parseTranscriptLines — final usage of repeated lines (#155)", () => {
+  interface RepeatedLine {
+    second?: number;
+    stopReason?: string;
+    content?: unknown[];
+    /** `null` leaves `message.usage` out of the line. */
+    usage: Record<string, unknown> | null;
+  }
+
+  /** One transcript line of the call `msg_r`. A token field that is not named is 0. */
+  function repeatedLine({ second = 1, stopReason, content = [], usage }: RepeatedLine): string {
+    return assistantLine({
+      uuid: `u-msg_r-${second}`,
+      sessionId: "11111111-1111-4111-8111-111111111111",
+      timestamp: `2026-07-14T00:00:0${second}.000Z`,
+      message: {
+        id: "msg_r",
+        model: "claude-opus-5-5",
+        stop_reason: stopReason,
+        content,
+        usage: usage ?? undefined,
+      },
+    });
+  }
+
+  const partial = repeatedLine({ usage: { output_tokens: 1 } });
+  const final = repeatedLine({
+    second: 2,
+    stopReason: "end_turn",
+    usage: { output_tokens: 500 },
+  });
+
+  /** Parses the lines as one read of a new file, and returns its only call. */
+  function onlyCall(...lines: string[]) {
+    const { calls } = parseTranscriptLines(lines, new Set());
+    expect(calls).toHaveLength(1);
+    return calls[0];
+  }
+
+  it("uses the usage of the final line, for one call", () => {
+    expect(onlyCall(partial, final).usage.outputTokens).toBe(500);
+  });
+
+  it("keeps the highest output count when a later line has a lower count", () => {
+    const high = repeatedLine({ usage: { output_tokens: 500 } });
+    const low = repeatedLine({ second: 2, usage: { output_tokens: 200 } });
+    expect(onlyCall(high, low).usage.outputTokens).toBe(500);
+  });
+
+  it("adds each repeated line to the duplicate count once, as before", () => {
+    const third = repeatedLine({ second: 3, usage: { output_tokens: 200 } });
+    expect(parseTranscriptLines([partial, final, third], new Set()).duplicateCount).toBe(2);
+
+    const result = parseTranscriptLines([partial, final], new Set());
+    expect(result.duplicateCount).toBe(1);
+    const store = new Store({ onInvalidate: () => {} });
+    store.applyRecords("11111111-1111-4111-8111-111111111111", result);
+    store.flushAll();
+    expect(store.getHealthSnapshot().dedup.duplicates).toBe(1);
+  });
+
+  it("takes all usage values from the final line", () => {
+    const first = repeatedLine({ usage: { input_tokens: 10, output_tokens: 1 } });
+    const second = repeatedLine({ second: 2, usage: { input_tokens: 20, output_tokens: 500 } });
+    expect(onlyCall(first, second).usage.inputTokens).toBe(20);
+  });
+
+  it("uses the later line when the output counts are equal", () => {
+    const first = repeatedLine({ usage: { input_tokens: 10, output_tokens: 500 } });
+    const second = repeatedLine({ second: 2, usage: { input_tokens: 20, output_tokens: 500 } });
+    expect(onlyCall(first, second).usage.inputTokens).toBe(20);
+  });
+
+  it("uses the highest output count of three lines", () => {
+    const third = repeatedLine({ second: 3, usage: { output_tokens: 200 } });
+    expect(onlyCall(partial, final, third).usage.outputTokens).toBe(500);
+  });
+
+  it("uses the same rule when no line has a stop reason", () => {
+    const second = repeatedLine({ second: 2, usage: { output_tokens: 300 } });
+    expect(onlyCall(partial, second).usage.outputTokens).toBe(300);
+  });
+
+  it("keeps the time of the first line", () => {
+    expect(onlyCall(partial, final).timestamp).toBe("2026-07-14T00:00:01.000Z");
+  });
+
+  it("keeps the tool uses of the first line", () => {
+    const withTool = repeatedLine({
+      second: 2,
+      stopReason: "end_turn",
+      content: [
+        { type: "tool_use", id: "toolu_1", name: "Read", input: { file_path: "/repo/a.ts" } },
+      ],
+      usage: { output_tokens: 500 },
+    });
+    expect(onlyCall(partial, withTool).tools).toEqual([]);
+  });
+
+  it("prices the cache-write durations of the final line", () => {
+    const first = repeatedLine({
+      usage: {
+        output_tokens: 1,
+        cache_creation_input_tokens: 1_000_000,
+        cache_creation: { ephemeral_5m_input_tokens: 1_000_000, ephemeral_1h_input_tokens: 0 },
+      },
+    });
+    const second = repeatedLine({
+      second: 2,
+      usage: {
+        output_tokens: 500,
+        cache_creation_input_tokens: 1_000_000,
+        cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 1_000_000 },
+      },
+    });
+    expect(priceCall(onlyCall(first, second), DEFAULT_PRICING_TABLE)).toBeCloseTo(8.01, 6);
+  });
+
+  it("does not keep the durations of the first line when the final line has none", () => {
+    const first = repeatedLine({
+      usage: {
+        output_tokens: 1,
+        cache_creation_input_tokens: 1_000_000,
+        cache_creation: { ephemeral_1h_input_tokens: 1_000_000 },
+      },
+    });
+    const second = repeatedLine({
+      second: 2,
+      usage: { output_tokens: 500, cache_creation_input_tokens: 1_000_000 },
+    });
+    expect(priceCall(onlyCall(first, second), DEFAULT_PRICING_TABLE)).toBeCloseTo(5.01, 6);
+  });
+
+  it("keeps the usage when a later line has no usage record", () => {
+    const first = repeatedLine({ usage: { output_tokens: 500 } });
+    const second = repeatedLine({ second: 2, usage: null });
+    expect(onlyCall(first, second).usage.outputTokens).toBe(500);
+  });
+
+  it("treats 0 output tokens as usage data", () => {
+    const first = repeatedLine({ usage: { input_tokens: 10, output_tokens: 0 } });
+    const second = repeatedLine({ second: 2, usage: null });
+    expect(onlyCall(first, second).usage.inputTokens).toBe(10);
+  });
+
+  it("uses the first usage record that arrives, and removes the marker", () => {
+    const first = repeatedLine({ usage: null });
+    const second = repeatedLine({ second: 2, usage: { output_tokens: 500 } });
+    const call = onlyCall(first, second);
+    expect(call.usage.outputTokens).toBe(500);
+    expect(call.usageMissing).toBeUndefined();
+  });
+
+  it("counts one call with 0 tokens when no line has a usage record", () => {
+    const call = onlyCall(repeatedLine({ usage: null }), repeatedLine({ second: 2, usage: null }));
+    expect(call.usage).toMatchObject({ inputTokens: 0, outputTokens: 0 });
+  });
+
+  it("treats a usage record with no output count as usage data", () => {
+    const first = repeatedLine({ usage: { input_tokens: 10 } });
+    const call = onlyCall(first, repeatedLine({ second: 2, usage: null }));
+    expect(call.usage.inputTokens).toBe(10);
+    expect(call.usageMissing).toBeUndefined();
+  });
+
+  it("still counts one line with no usage record, and marks its call", () => {
+    const call = onlyCall(repeatedLine({ usage: null }));
+    expect(call.usage).toMatchObject({ inputTokens: 0, outputTokens: 0 });
+    expect(call.usageMissing).toBe(true);
+  });
+
+  it("reports the usage of a repeated line whose call came in an earlier read", () => {
+    const result = parseTranscriptLines([final], new Set(["msg_r"]));
+    expect(result.calls).toEqual([]);
+    expect(result.duplicateCount).toBe(1);
+    expect(result.usageUpdates).toMatchObject([
+      { messageId: "msg_r", usage: { outputTokens: 500 } },
+    ]);
+  });
+
+  it("reports nothing for a repeated line with no usage record", () => {
+    const result = parseTranscriptLines([repeatedLine({ usage: null })], new Set(["msg_r"]));
+    expect(result.duplicateCount).toBe(1);
+    expect(result.usageUpdates ?? []).toEqual([]);
+  });
+
+  it("reports only the final usage of two repeated lines from one later read", () => {
+    const third = repeatedLine({ second: 3, usage: { output_tokens: 200 } });
+    const result = parseTranscriptLines([final, third], new Set(["msg_r"]));
+    expect(result.usageUpdates).toMatchObject([
+      { messageId: "msg_r", usage: { outputTokens: 500 } },
+    ]);
+  });
+
+  it("adds nothing to a result with no repeated line", () => {
+    const line = assistantLine({
+      sessionId: "11111111-1111-4111-8111-111111111111",
+      timestamp: "2026-07-14T00:00:09.000Z",
+      message: {
+        id: "msg_x",
+        model: "claude-opus-5-5",
+        stop_reason: "end_turn",
+        content: [],
+        usage: { output_tokens: 7 },
+      },
+    });
+    const result = parseTranscriptLines([line], new Set());
+    expect(result.usageUpdates ?? []).toEqual([]);
+    expect(result.calls).toHaveLength(1);
+    expect(result.calls[0]?.usageMissing).toBeUndefined();
   });
 });
 

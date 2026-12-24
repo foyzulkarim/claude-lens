@@ -66,6 +66,11 @@ export interface ApiCall {
   timestamp: string;
   model: string;
   usage: TokenUsage;
+  /**
+   * True when no transcript line of this call has a usage record (#155). Its
+   * `usage` is then all 0, which is not the same as a measured 0.
+   */
+  usageMissing?: boolean;
   stopReason?: string;
   isSidechain: boolean;
   tools: ToolUseRef[];

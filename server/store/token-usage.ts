@@ -24,6 +24,25 @@ export function addUsage(target: TokenUsage, usage: TokenUsage): void {
   target.webFetchRequests = (target.webFetchRequests ?? 0) + (usage.webFetchRequests ?? 0);
 }
 
+/** The usage of one transcript line. An `ApiCall` has this shape too. */
+export interface UsageReading {
+  usage: TokenUsage;
+  /** True when the line has no usage record. */
+  usageMissing?: boolean;
+}
+
+/**
+ * Selects the final usage of two lines of one call (#155). `next` is the line
+ * that was read later. It wins if its output count is equal or higher, so a
+ * partial line that is read again never replaces the final one. A line with no
+ * usage record never wins over a line that has one.
+ */
+export function selectFinalUsage(current: UsageReading, next: UsageReading): UsageReading {
+  if (next.usageMissing) return current;
+  if (current.usageMissing) return next;
+  return next.usage.outputTokens >= current.usage.outputTokens ? next : current;
+}
+
 /** Cache-write tokens, separated by how long the cache entry lasts. */
 export interface CacheWriteSplit {
   tokens5m: number;
