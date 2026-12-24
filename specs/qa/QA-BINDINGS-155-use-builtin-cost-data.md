@@ -681,21 +681,52 @@ qa_cypress() {
   ' -- "$QA_SRC" "$2" "$QA_HTTP/$QA_PREFIX$1.json" "$QA_HTTP/$QA_PREFIX$1-tests.json"
 }
 
-# qa_doc_section <output name> <heading>: prints a section of the architecture document, from its heading to the next heading
-# of the same or a higher level, with line numbers. qa_doc_lines <output name> <text>...: prints each line that has one of the
-# texts (upper or lower case), with its line number and the heading of its section. HTML comments are removed from the text, because a
-# reader does not see them. Each one fails if it finds no text.
+# qa_doc <output name> <section|rest|all> [section number]
+# Prints the architecture document of the checkout QA_SRC, each line with its file and line number. It uses no search text, so it
+# cannot miss a text. "section 5.4" prints the complete section 5.4 only: from its heading to the next heading of the same or a
+# higher level. "rest 5.4" prints all the other lines of the document. "all" prints the complete document. Only empty lines are left
+# out. The text is the source text (Markdown). The text of an HTML comment is replaced with "[HTML comment, not visible]",
+# because a reader does not see it. A line in a code fence is never a heading or a comment. It saves the output in <output name>.txt,
+# and in <output name>.cell the same lines in the form for the Evidence cell (L12 is line 12). Fails if the document does not have
+# exactly one section with this number, or if a comment or a code fence has no end.
 qa_doc() {
   node -e '
-    const fs = require("fs"); const [src, out, mode, ...texts] = process.argv.slice(1); const want = texts[0]; const name = "docs/claude-lens-architecture.md"; const text = [];
-    const lines = fs.readFileSync(src + "/" + name, "utf8").replace(/<!--[^]*?(-->|$)/g, (c) => c.replace(/[^\n]/g, "")).split("\n"); const level = (l) => l.match(/^(#+) /)?.[1].length ?? 9;
-    if (mode === "section") { const at = lines.flatMap((l, i) => (l === want ? [i] : [])); if (at.length !== 1) throw new Error(at.length + " headings " + want); let i = at[0]; do { if (lines[i].trim()) text.push(name + ":" + (i + 1) + " " + lines[i]); i++; } while (i < lines.length && level(lines[i]) > level(want)); }
-    else { let head = ""; lines.forEach((l, i) => { if (level(l) < 9) head = l; if (texts.some((t) => l.toLowerCase().includes(t.toLowerCase()))) text.push(name + ":" + (i + 1) + " [" + head + "] " + l); }); }
-    if (text.length === 0) throw new Error("no text"); fs.writeFileSync(out, text.join("\n") + "\n"); console.log(text.join("\n"));
-  ' -- "$QA_SRC" "$QA_EVIDENCE/$QA_PREFIX$1.txt" "${@:2}"
+    const fs = require("fs"); const [src, out, part, number] = process.argv.slice(1); const name = "docs/claude-lens-architecture.md";
+    let fence = null, comment = false; const heads = []; const LIST = "(?:(?:[-*+]|\\d+[.)])\\s+)*";
+    const lines = fs.readFileSync(src + "/" + name, "utf8").replace(/\r?\n$/, "").split(/\r?\n/).map((line) => {
+      if (fence) { const end = line.trim(); if (end.length >= fence.length && end === fence[0].repeat(end.length)) fence = null; return { text: line, code: true }; }
+      const open = comment ? null : line.match(new RegExp("^\\s*" + LIST + "(`{3,}|~{3,})(.*)$"));
+      if (open && !(open[1][0] === "`" && open[2].includes("`"))) { fence = open[1]; return { text: line, code: true }; }
+      let text = "", k = 0;
+      while (k < line.length) {
+        if (comment) { const end = line.indexOf("-->", k); comment = end < 0; k = comment ? line.length : end + 3; }
+        else if (line.startsWith("<!--", k)) { comment = true; text += "[HTML comment, not visible]"; k += 4; }
+        else if (line[k] === "`") { const run = line.slice(k).match(/^`+/)[0]; const span = line.slice(k).match(new RegExp("^" + run + "(?!`)[^]*?[^`]" + run + "(?!`)"))?.[0] ?? run; text += span; k += span.length; }
+        else { const n = line[k] === "\\" ? 2 : 1; text += line.slice(k, k + n); k += n; }
+      }
+      return { text, code: false };
+    });
+    if (fence || comment) throw new Error("a " + (fence ? "code fence" : "comment") + " has no end");
+    lines.forEach((l, i) => {
+      if (l.code) return; const before = lines[i - 1];
+      const mark = l.text.match(/^ {0,3}(#{1,6})(?:\s+(.*))?$/), tag = l.text.match(/^ {0,3}<h([1-6])\b[^>]*>(.*)/i), under = l.text.match(/^ {0,3}(=+|-+)\s*$/);
+      if (mark) heads.push({ at: i, level: mark[1].length, title: mark[2] ?? "" }); else if (tag) heads.push({ at: i, level: Number(tag[1]), title: tag[2] });
+      else if (under && before && !before.code && before.text.trim() && heads.at(-1)?.at !== i - 1 && !/^\s*([-*+]\s|\d+[.)]\s|>|\|)/.test(before.text)) heads.push({ at: i - 1, level: under[1][0] === "=" ? 1 : 2, title: before.text });
+    });
+    let from = 0, to = lines.length;
+    if (part !== "all") {
+      const own = heads.filter((h) => { const t = h.title.replace(/[*_`§]/g, "").trim(); return t.startsWith(number) && !/^\.?\d/.test(t.slice(number.length)); });
+      if (own.length !== 1) throw new Error(own.length + " sections have the number " + number);
+      from = own[0].at; to = heads.find((h) => h.at > from && h.level <= own[0].level)?.at ?? lines.length;
+    }
+    if (!["section", "rest", "all"].includes(part)) throw new Error("unknown part " + part);
+    const shown = lines.map((l, i) => [i + 1, l.text]).filter(([n, t]) => t.trim() && (part === "rest") !== (n > from && n <= to));
+    if (shown.length === 0) throw new Error("no text");
+    const code = (t) => { const q = "`".repeat(Math.max(0, ...(t.match(/`+/g) ?? []).map((r) => r.length)) + 1); return q + " " + t.replace(/\|/g, "\\|") + " " + q; };
+    fs.writeFileSync(out + ".txt", shown.map(([n, t]) => name + ":" + n + " " + t + "\n").join("")); fs.writeFileSync(out + ".cell", shown.map(([n, t]) => "L" + n + " " + code(t)).join("<br>") + "\n");
+    console.log(fs.readFileSync(out + ".txt", "utf8") + (part === "all" ? "Complete document" : (part === "rest" ? "All lines other than" : "Only") + " lines " + (from + 1) + " to " + to) + " of " + lines.length + " lines: " + shown.length + " lines with text");
+  ' -- "$QA_SRC" "$QA_EVIDENCE/$QA_PREFIX$1" "$2" "${3:-}"
 }
-qa_doc_section() { qa_doc "$1" section "$2"; }
-qa_doc_lines() { qa_doc "$1" lines "${@:2}"; }
 ```
 
 ### Preconditions
@@ -1073,14 +1104,16 @@ _The session `00000611-…` is A and `00000612-…` is B. The call of A has 0 to
 
 ## C7.1
 
-> **Bound at:** 48ae2f5 · **Audit:** REJECTED, 2026-12-24 — N3.2: step 3 prints only the single lines that have a search text, so a document that cancels the rule in an adjacent line passes ("The next rule was rejected:" before it, or "This applies only to Opus models. Other models use 1.25×." after it). It also does not print "one-hour", "1 hour", "60 minutes" or "cacheWrite", so the guard "each line of the document about cache durations" is false
+> **Bound at:** c45ed37 (written again in a-0013) · **Audit:** PASS, 2026-12-24
 
-_The two rows are judged. Each step prints the text of the document with its line number and saves it in the evidence folder. The verifier quotes the full text in the Evidence cell._
+_The two rows are judged. No step uses a search text: the judge gets the complete text, so a line that cancels or limits a rule is always there, in its context and in each way to write it. The judge gets only the pass rule and the Evidence cell. Thus the Evidence cell starts with the reading rule of its row, word for word as written below. Then it has the `.cell` file of each step, with no change and nothing left out. A step that fails makes its row `FAIL`._
+
+_The helper `qa_doc` was tested on synthetic documents in a temporary folder. In each case it gave the correct text: a line before a rule that cancels it, and a line after it that limits it; "one-hour", "1 hour", "60 minutes", "cacheWrite", "message ID", "dedup", "duplicate" and "repeated"; a §5.4 with only "Dedupe by message.id" and the rules in a different section (step 1 does not have the rules); a `# comment` line in a code fence in §5.4 (the section does not stop there)._
 
 | Row | Steps | Assertion | Negative control |
 |-----|-------|-----------|------------------|
-| C7.1 / N3.1 | 1. [bash] `qa_doc_section C7.1-section '### 5.4 Parse + dedupe'` Guard: read the file of the checkout, with no HTML comment. A reader does not see the text of a comment.<br>2. [bash] `qa_doc_lines C7.1-ids 'message.id' 'repeated line' 'final usage'` Guard: the other sections also have text about a repeated message ID. The judge must see text that disagrees with §5.4. | Pass rule of N3.1, on the text of steps 1 and 2 | none: judged |
-| C7.1 / N3.2 | 3. [bash] `qa_doc_lines C7.1-durations 'ephemeral_' '1-hour' '1h' '5-minute' '5m' 'TTL' 'cache write' 'cache-write' 'cacheCreate' 'saved price' 'pricing table'` Guard: this gives each line of the document about cache durations, cache writes and the price table, so the judge also sees text that disagrees with the rule. | Pass rule of N3.2, on the text of step 3 | none: judged |
+| C7.1 / N3.1 | 1. [bash] `qa_doc C7.1-section section 5.4` Guard: this is the complete §5.4 and nothing else. The helper finds the section by its number, because the title can change. It replaces the text of an HTML comment, because a reader does not see it.<br>2. [bash] `qa_doc C7.1-rest rest 5.4` Guard: this is each other line of the document. It is only here to show a statement that disagrees with §5.4.<br>Reading rule for the Evidence cell: "The pass rule applies to the text of step 1 (§5.4) alone: §5.4 itself must say the three things. The text of step 2 is only here to show a disagreement, and it cannot supply a thing that §5.4 does not say. If a statement in step 1 or step 2 disagrees with one of the three things, the status is FAIL. A statement disagrees if it names a different line for the usage, for an equal count or for the other values, or if it cancels the rule or limits it to some calls. A statement that only says that calls are deduplicated does not supply a thing, and it does not disagree." | Pass rule of N3.1, on the text of step 1 alone. §5.4 says each of the three things: (1) the usage comes from the line with the highest output count; (2) the later line wins with an equal count; (3) all other values of the call come from its first line. `FAIL` if §5.4 does not say one of them, also when the text of step 2 says it. `FAIL` if §5.4 only says that calls are deduplicated, such as "Dedupe by message.id". `FAIL` if a statement in step 1 or step 2 disagrees with one of the three things | none: judged |
+| C7.1 / N3.2 | 3. [bash] `qa_doc C7.1-document all` Guard: the check says to read the text about cache durations, and names no section. This step gives the complete document, so that text is there with each line around it, and also a statement in a different section that disagrees.<br>Reading rule for the Evidence cell: "The text of step 3 is the complete document. Find all text about cache durations and about the price of a cache write, and read it with the lines around it. The document must say the three things as rules that are in force. If a statement disagrees with one of the three things, the status is FAIL. A statement disagrees if it gives a different price for a 1-hour write or for the other writes, or says that the 1-hour price is saved, or if it cancels a rule or limits it, for example to some models. A statement that only says that the durations exist or have different prices does not supply a thing." | Pass rule of N3.2, on the text of step 3. The document says each of the three things: (1) a 1-hour write costs 2× the input price of the model; (2) this price is calculated and is not a saved price; (3) all other writes use the cache-write price. `FAIL` if it does not say one of them, or if it only says that the durations exist or have different prices. `FAIL` if a statement in the document disagrees with one of the three things | none: judged |
 
 ## C7.2
 

@@ -616,7 +616,7 @@ The cache-write price in Settings applies only to 5-minute writes after T1. The 
 
 ## Task T7: Update the architecture document and run all checks
 
-> **Status:** in progress
+> **Status:** done
 > **Verification:** checklist
 > **Effort:** xs
 > **Priority:** medium
